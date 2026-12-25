@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+dist/
+coverage/
+.env*
+!.env.example
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+.DS_Store
+private/
+uploads/
+docs/*
+!docs/assets/
+docs/assets/*
+!docs/assets/cover.png

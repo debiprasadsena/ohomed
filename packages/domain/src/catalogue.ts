@@ -1,0 +1,242 @@
+import type {
+  LearnPanel,
+  NonPrescriptionPanel,
+  PersonalPrescriptionPanel,
+  ProductFactPanel,
+} from "@ohomed/contracts";
+
+export interface CatalogueItem {
+  id: string;
+  labelStatus: "current" | "retired";
+  product: ProductFactPanel;
+  learn: LearnPanel;
+  nonPrescription: NonPrescriptionPanel;
+  expectedStrength: string;
+  expectedFormulation: string;
+}
+
+export interface FictionalPrescription {
+  id: string;
+  linkedProductId: string;
+  readable: boolean;
+  simulatedVerified: boolean;
+  holdReason?: string;
+  cropNote: string;
+  dose?: string;
+  route?: string;
+  frequency?: string;
+  timing?: string;
+  conditions?: string;
+  duration?: string; // undefined => "Not stated"
+  sourceRevision: string;
+}
+
+export interface FictionalSampleScenario {
+  id: string;
+  title: string;
+  description: string;
+  packVisibility: "clear" | "torn" | "conflict";
+  candidateProductIds: string[];
+  observedStrength?: string;
+  prescriptionId?: string;
+}
+
+export const FICTIONAL_CATALOGUE: Record<string, CatalogueItem> = {
+  "fictirelief-500": {
+    id: "fictirelief-500",
+    labelStatus: "current",
+    expectedStrength: "500 mg",
+    expectedFormulation: "Tablet",
+    product: {
+      productId: "fictirelief-500",
+      brandName: "FictiRelief 500 (Sample)",
+      genericIngredients: [{ name: "Paracetamol (Fictional)", strength: "500 mg" }],
+      formulation: "Tablet",
+      releaseType: "Immediate release",
+      manufacturer: "OhoMed Fictional Labs",
+      packPhotoAlt: "Sample blister strip labeled FictiRelief 500 mg tablet",
+      sourceRevision: "rev-2026-01",
+    },
+    learn: {
+      commonUses: ["Temporary relief of mild fever or headache (fictional sample)."],
+      precautions: [
+        "Do not combine with other paracetamol-containing products.",
+        "Ask a doctor or pharmacist before use if you have liver disease.",
+      ],
+      sideEffects: ["Rare allergic skin rash or nausea."],
+      sourceReference: "Fictional Reviewed Label #FR-500 (rev-2026-01)",
+      revision: "rev-2026-01",
+    },
+    nonPrescription: {
+      applicable: true,
+      generalLabelNote: "General label information (not a personal prescription):",
+      directions: "1 tablet every 6 hours as needed. Do not exceed 4 tablets in 24 hours.",
+      durationLimit: "Do not use for more than 3 days without medical advice.",
+      sourceReference: "Fictional OTC Label #FR-500-OTC",
+    },
+  },
+  "fictirelief-retired": {
+    id: "fictirelief-retired",
+    labelStatus: "retired",
+    expectedStrength: "500 mg",
+    expectedFormulation: "Tablet",
+    product: {
+      productId: "fictirelief-retired",
+      brandName: "FictiRelief Legacy 500 (Retired)",
+      genericIngredients: [{ name: "Paracetamol (Fictional)", strength: "500 mg" }],
+      formulation: "Tablet",
+      releaseType: "Immediate release",
+      manufacturer: "OhoMed Fictional Labs",
+      packPhotoAlt: "Retired sample pack labeled FictiRelief Legacy 500",
+      sourceRevision: "rev-2023-retired",
+    },
+    learn: {
+      commonUses: ["Retired sample record."],
+      precautions: ["Retired label — must not be served."],
+      sideEffects: [],
+      sourceReference: "Retired Label #FR-OLD",
+      revision: "rev-2023-retired",
+    },
+    nonPrescription: { applicable: false },
+  },
+  "glucofict-500": {
+    id: "glucofict-500",
+    labelStatus: "current",
+    expectedStrength: "500 mg",
+    expectedFormulation: "Tablet",
+    product: {
+      productId: "glucofict-500",
+      brandName: "GlucoFict 500 (Sample)",
+      genericIngredients: [{ name: "Metformin (Fictional)", strength: "500 mg" }],
+      formulation: "Tablet",
+      releaseType: "Immediate release",
+      manufacturer: "OhoMed Fictional Labs",
+      packPhotoAlt: "Blue-and-white sample carton labeled GlucoFict 500 mg",
+      sourceRevision: "rev-2026-02",
+    },
+    learn: {
+      commonUses: ["Blood sugar management when prescribed (fictional sample)."],
+      precautions: ["Prescription-only sample. Take with meals as directed."],
+      sideEffects: ["Mild stomach upset when starting."],
+      sourceReference: "Fictional Reviewed Label #GF-500 (rev-2026-02)",
+      revision: "rev-2026-02",
+    },
+    nonPrescription: { applicable: false },
+  },
+  "glucofict-850": {
+    id: "glucofict-850",
+    labelStatus: "current",
+    expectedStrength: "850 mg",
+    expectedFormulation: "Tablet",
+    product: {
+      productId: "glucofict-850",
+      brandName: "GlucoFict 850 (Sample)",
+      genericIngredients: [{ name: "Metformin (Fictional)", strength: "850 mg" }],
+      formulation: "Tablet",
+      releaseType: "Immediate release",
+      manufacturer: "OhoMed Fictional Labs",
+      packPhotoAlt: "Blue-and-white look-alike sample carton labeled GlucoFict 850 mg",
+      sourceRevision: "rev-2026-02",
+    },
+    learn: {
+      commonUses: ["Blood sugar management when prescribed (fictional sample)."],
+      precautions: ["Prescription-only sample. Higher 850 mg strength."],
+      sideEffects: ["Mild stomach upset when starting."],
+      sourceReference: "Fictional Reviewed Label #GF-850 (rev-2026-02)",
+      revision: "rev-2026-02",
+    },
+    nonPrescription: { applicable: false },
+  },
+};
+
+export const FICTIONAL_PRESCRIPTIONS: Record<string, FictionalPrescription> = {
+  "rx-glucofict-verified": {
+    id: "rx-glucofict-verified",
+    linkedProductId: "glucofict-500",
+    readable: true,
+    simulatedVerified: true,
+    cropNote: "Line 1 crop: 'GlucoFict 500 mg — 1 tab OD after dinner'",
+    dose: "1 tablet",
+    route: "By mouth",
+    frequency: "Once daily",
+    timing: "After dinner",
+    conditions: "Take with a full glass of water",
+    duration: undefined, // intentionally omitted => "Not stated"
+    sourceRevision: "rx-sim-2026-01",
+  },
+  "rx-unreadable": {
+    id: "rx-unreadable",
+    linkedProductId: "glucofict-500",
+    readable: false,
+    simulatedVerified: false,
+    holdReason: "Handwritten dose and frequency could not be verified from the crop.",
+    cropNote: "Line 1 crop is smudged and ambiguous.",
+    sourceRevision: "rx-sim-unreadable",
+  },
+};
+
+export const FICTIONAL_SAMPLES: Record<string, FictionalSampleScenario> = {
+  sample_clear_otc: {
+    id: "sample_clear_otc",
+    title: "Clear strip (FictiRelief 500)",
+    description: "Clear pack scan without a prescription. Still asks a visible-detail confirmation question.",
+    packVisibility: "clear",
+    candidateProductIds: ["fictirelief-500"],
+    observedStrength: "500 mg",
+  },
+  sample_lookalike_conflict: {
+    id: "sample_lookalike_conflict",
+    title: "Look-alike conflict (GlucoFict 500 vs 850)",
+    description: "Two look-alike packs differing only in strength. Conflicting evidence triggers uncertainty.",
+    packVisibility: "conflict",
+    candidateProductIds: ["glucofict-500", "glucofict-850"],
+    observedStrength: "850 mg",
+    prescriptionId: "rx-glucofict-verified",
+  },
+  sample_handwritten_rx: {
+    id: "sample_handwritten_rx",
+    title: "Handwritten prescription (GlucoFict 500)",
+    description: "Pack matched with a simulated verified handwritten prescription where duration is omitted.",
+    packVisibility: "clear",
+    candidateProductIds: ["glucofict-500"],
+    observedStrength: "500 mg",
+    prescriptionId: "rx-glucofict-verified",
+  },
+  sample_retired_label: {
+    id: "sample_retired_label",
+    title: "Retired label (Blocked)",
+    description: "Outdated label revision is blocked from confirmation.",
+    packVisibility: "clear",
+    candidateProductIds: ["fictirelief-retired"],
+    observedStrength: "500 mg",
+  },
+};
+
+export function toPersonalPrescriptionPanel(
+  rx?: FictionalPrescription
+): PersonalPrescriptionPanel {
+  if (!rx) {
+    return { verificationState: "not_supplied" };
+  }
+  if (!rx.readable || !rx.simulatedVerified) {
+    return {
+      verificationState: "held",
+      simulatedNotice: "Simulated review state (prototype demo only)",
+      holdReason: rx.holdReason ?? "Prescription requires professional review.",
+      cropNote: rx.cropNote,
+      sourceRevision: rx.sourceRevision,
+    };
+  }
+  return {
+    verificationState: "simulated_verified",
+    simulatedNotice: "Simulated review state (prototype demo only — not clinical validation)",
+    dose: rx.dose,
+    route: rx.route,
+    frequency: rx.frequency,
+    timing: rx.timing,
+    conditions: rx.conditions,
+    duration: rx.duration ?? "Not stated",
+    cropNote: rx.cropNote,
+    sourceRevision: rx.sourceRevision,
+  };
+}

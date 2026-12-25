@@ -1,0 +1,185 @@
+import { z } from "zod";
+import { LocaleCodeSchema } from "./languages";
+
+export const ScanStatusSchema = z.enum([
+  "processing",
+  "needs_prescription",
+  "needs_clarification",
+  "identified",
+  "unresolved",
+  "failed",
+]);
+export type ScanStatus = z.infer<typeof ScanStatusSchema>;
+
+export const InputSourceSchema = z.enum(["camera", "upload", "sample"]);
+export type InputSource = z.infer<typeof InputSourceSchema>;
+
+export const ClarificationFieldSchema = z.enum([
+  "strength",
+  "formulation",
+  "composition",
+  "pack_side",
+  "prescription_line",
+]);
+export type ClarificationField = z.infer<typeof ClarificationFieldSchema>;
+
+export const ScanQuestionOptionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  value: z.string(),
+});
+
+export const ScanQuestionSchema = z.object({
+  id: z.string(),
+  field: ClarificationFieldSchema,
+  prompt: z.string(),
+  inputModes: z.array(z.enum(["touch", "voice", "closeup"])),
+  options: z.array(ScanQuestionOptionSchema),
+  allowCantTell: z.boolean().default(true),
+  revision: z.number().int().nonnegative(),
+});
+export type ScanQuestion = z.infer<typeof ScanQuestionSchema>;
+
+export const ProductFactPanelSchema = z.object({
+  productId: z.string(),
+  brandName: z.string(),
+  genericIngredients: z.array(
+    z.object({
+      name: z.string(),
+      strength: z.string(),
+    })
+  ),
+  formulation: z.string(),
+  releaseType: z.string(),
+  manufacturer: z.string(),
+  packPhotoAlt: z.string(),
+  sourceRevision: z.string(),
+});
+export type ProductFactPanel = z.infer<typeof ProductFactPanelSchema>;
+
+export const LearnPanelSchema = z.object({
+  commonUses: z.array(z.string()),
+  precautions: z.array(z.string()),
+  sideEffects: z.array(z.string()),
+  sourceReference: z.string(),
+  revision: z.string(),
+});
+export type LearnPanel = z.infer<typeof LearnPanelSchema>;
+
+export const PersonalPrescriptionPanelSchema = z.object({
+  verificationState: z.enum(["simulated_verified", "held", "not_supplied"]),
+  simulatedNotice: z.string().optional(),
+  dose: z.string().optional(),
+  route: z.string().optional(),
+  frequency: z.string().optional(),
+  timing: z.string().optional(),
+  conditions: z.string().optional(),
+  duration: z.string().optional(), // "Not stated" when omitted
+  holdReason: z.string().optional(),
+  cropNote: z.string().optional(),
+  sourceRevision: z.string().optional(),
+});
+export type PersonalPrescriptionPanel = z.infer<typeof PersonalPrescriptionPanelSchema>;
+
+export const NonPrescriptionPanelSchema = z.object({
+  applicable: z.boolean(),
+  generalLabelNote: z.string().optional(),
+  directions: z.string().optional(),
+  durationLimit: z.string().optional(),
+  sourceReference: z.string().optional(),
+});
+export type NonPrescriptionPanel = z.infer<typeof NonPrescriptionPanelSchema>;
+
+export const UncertaintyPanelSchema = z.object({
+  reasonCode: z.enum([
+    "strength_conflict",
+    "insufficient_evidence",
+    "retired_label",
+    "lookalike_unresolved",
+    "prescription_mismatch",
+    "missing_source",
+  ]),
+  missingOrConflictingField: z.string(),
+  explanation: z.string(),
+  nextUsefulAction: z.string(),
+  offerPharmacistHelp: z.boolean(),
+});
+export type UncertaintyPanel = z.infer<typeof UncertaintyPanelSchema>;
+
+export const CreateScanRequestSchema = z.object({
+  source: InputSourceSchema,
+  sampleId: z.string().optional(),
+  imageDataUrl: z.string().max(4_000_000).optional(),
+  consentAccepted: z.literal(true),
+  locale: LocaleCodeSchema,
+  hasPrescription: z.boolean().optional(),
+  prescriptionSampleId: z.string().optional(),
+  prescriptionDataUrl: z.string().max(4_000_000).optional(),
+});
+export type CreateScanRequest = z.infer<typeof CreateScanRequestSchema>;
+
+export const AttachPrescriptionRequestSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  prescriptionSampleId: z.string().optional(),
+  prescriptionDataUrl: z.string().max(4_000_000).optional(),
+  declined: z.boolean().optional(),
+});
+export type AttachPrescriptionRequest = z.infer<typeof AttachPrescriptionRequestSchema>;
+
+export const SubmitAnswerRequestSchema = z.object({
+  questionId: z.string(),
+  revision: z.number().int().nonnegative(),
+  answerValue: z.string(),
+  cantTell: z.boolean().optional(),
+});
+export type SubmitAnswerRequest = z.infer<typeof SubmitAnswerRequestSchema>;
+
+export const ScanStateResponseSchema = z.object({
+  scanId: z.string(),
+  status: ScanStatusSchema,
+  revision: z.number().int().nonnegative(),
+  question: ScanQuestionSchema.optional(),
+  product: ProductFactPanelSchema.optional(),
+  learn: LearnPanelSchema.optional(),
+  personalPrescription: PersonalPrescriptionPanelSchema.optional(),
+  nonPrescription: NonPrescriptionPanelSchema.optional(),
+  uncertainty: UncertaintyPanelSchema.optional(),
+});
+export type ScanStateResponse = z.infer<typeof ScanStateResponseSchema>;
+
+export const PlaybackRequestSchema = z.object({
+  scanId: z.string(),
+  locale: LocaleCodeSchema,
+  speed: z.enum(["normal", "slower"]),
+  section: z.enum(["product", "learn", "personal_prescription", "non_prescription", "help"]),
+  confirmedPrivatePlayback: z.boolean().optional(),
+});
+export type PlaybackRequest = z.infer<typeof PlaybackRequestSchema>;
+
+export const PlaybackResponseSchema = z.object({
+  allowed: z.boolean(),
+  locale: LocaleCodeSchema,
+  textToSpeak: z.string().optional(),
+  reasonIfUnavailable: z.string().optional(),
+  revision: z.number().int().nonnegative(),
+});
+export type PlaybackResponse = z.infer<typeof PlaybackResponseSchema>;
+
+export const ReviewDecisionRequestSchema = z.object({
+  decision: z.enum(["approve", "hold"]),
+  note: z.string().optional(),
+});
+export type ReviewDecisionRequest = z.infer<typeof ReviewDecisionRequestSchema>;
+
+export const ErrorResponseSchema = z.object({
+  code: z.enum([
+    "INVALID_INPUT",
+    "SESSION_NOT_FOUND",
+    "STALE_REVISION",
+    "CONSENT_REQUIRED",
+    "PLAYBACK_BLOCKED",
+    "RATE_LIMITED",
+  ]),
+  message: z.string(),
+});
+export type ErrorResponse = z.infer<typeof ErrorResponseSchema>;

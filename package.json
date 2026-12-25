@@ -1,0 +1,28 @@
+{
+  "name": "ohomed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OhoMed — Scan it. Hear it. Understand it.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@ohomed/api",
+    "dev:client": "npm run web --workspace=@ohomed/client",
+    "dev:worker": "npm run dev --workspace=@ohomed/worker",
+    "build:web": "npm run export:web --workspace=@ohomed/client",
+    "build:api": "npm run build --workspace=@ohomed/api",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
