@@ -331,7 +331,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
     }
 
     sendError(res, 404, "INVALID_INPUT", "Route not found.");
-  } catch {
+  } catch (err) {
+    console.error("[OhoMed API error]", err);
     sendError(res, 500, "INVALID_INPUT", "Unexpected server error.");
   }
 }

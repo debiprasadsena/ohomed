@@ -19,8 +19,8 @@ const DEFAULT_STRINGS = {
   uploadPhoto: "Upload",
   trySample: "Try a sample",
   confirmDoseFooter: "Always confirm doses with a doctor or pharmacist.",
-  alignPackHint: "Align the medicine pack inside the frame",
-  packSteadyHint: "Hold steady — capturing automatically...",
+  alignPackHint: "Hold the medicine inside the box",
+  packSteadyHint: "Scanning...",
   capturePack: "Capture",
   ohoSpeaking: "Oho is speaking",
   youSpeaking: "You are speaking...",
@@ -55,7 +55,7 @@ const DEFAULT_STRINGS = {
 };
 
 const SAVED_LOCALE_KEY = "ohomed_locale";
-const UI_CACHE_PREFIX = "ohomed_i18n_v3_";
+const UI_CACHE_PREFIX = "ohomed_i18n_v4_";
 const VALID_LOCALES: LocaleCode[] = [
   "en",
   "hi",
@@ -218,11 +218,14 @@ export function App() {
     const ctx = probe.getContext("2d", { willReadFrequently: true });
     let prevLuma: Uint8Array | null = null;
     let steadyCount = 0;
+    let warmup = 0;
 
     const timer = window.setInterval(() => {
       if (cancelled || !ctx || !videoRef.current) return;
       const v = videoRef.current;
       if (!v.videoWidth || !v.videoHeight || v.readyState < 2) return;
+      warmup += 1;
+      if (warmup < 2) return;
 
       const cropW = Math.floor(v.videoWidth * 0.56);
       const cropH = Math.floor(v.videoHeight * 0.48);
@@ -260,12 +263,12 @@ export function App() {
       }
       prevLuma = luma;
 
-      const hasDetail = avgEdge > 16;
-      const isSteady = avgDiff < 7.5;
+      const hasDetail = avgEdge > 9;
+      const isSteady = avgDiff < 14;
       if (hasDetail && isSteady) {
         steadyCount += 1;
         setPackReady(true);
-        if (steadyCount >= 3) {
+        if (steadyCount >= 2) {
           window.clearInterval(timer);
           void handleCaptureRef.current();
         }

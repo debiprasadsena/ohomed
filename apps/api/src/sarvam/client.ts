@@ -194,7 +194,17 @@ export const sarvamClient = {
     });
 
     if (!res.ok) {
-      throw new Error(`Sarvam 105B extraction failed (${res.status})`);
+      const joined = params.lines.map((l) => l.text).join(" ");
+      const strengthMatch = joined.match(/(\d+\s*(?:mg|mcg|ml|g))/i);
+      return {
+        provider: "mock",
+        fields: {
+          brandName: params.lines[0]?.text,
+          strength: strengthMatch ? strengthMatch[1] : undefined,
+          evidenceLineIds: params.lines.map((l) => l.lineId),
+          frontSideOnly: params.lines.some((l) => /FRONT_SIDE_ONLY/i.test(l.text)),
+        },
+      };
     }
 
     const data = (await res.json()) as {
@@ -202,7 +212,12 @@ export const sarvamClient = {
     };
     const raw = (data.choices?.[0]?.message?.content ?? "{}").trim();
     const jsonText = raw.match(/\{[\s\S]*\}/)?.[0] ?? "{}";
-    const parsed = JSON.parse(jsonText) as Partial<ExtractedPackFields>;
+    let parsed: Partial<ExtractedPackFields> = {};
+    try {
+      parsed = JSON.parse(jsonText) as Partial<ExtractedPackFields>;
+    } catch {
+      parsed = {};
+    }
     const frontSideOnly = params.lines.some((l) => /FRONT_SIDE_ONLY/i.test(l.text));
     return {
       provider: "sarvam_105b",

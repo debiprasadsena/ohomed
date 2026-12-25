@@ -1,10 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npm install",
-  "buildCommand": "npm run build:web",
+  "buildCommand": "npm run build:api:vercel && npm run build:web",
   "outputDirectory": "apps/client/dist",
   "functions": {
-    "api/**/*.ts": {
+    "api/**/*.mjs": {
       "maxDuration": 30
     }
   },
