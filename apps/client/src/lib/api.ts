@@ -1,23 +1,31 @@
 import type {
   AttachPrescriptionRequest,
   CreateScanRequest,
+  LocaleCode,
   PlaybackRequest,
   PlaybackResponse,
   ScanStateResponse,
   SubmitAnswerRequest,
+  VoiceAnswerRequest,
+  VoiceAnswerResponse,
 } from "@ohomed/contracts";
+
+function getApiOrigin(): string {
+  const configured = import.meta.env.VITE_API_ORIGIN as string | undefined;
+  if (configured?.trim()) return configured.trim();
+  return "";
+}
 
 export interface ExtendedPlaybackResponse extends PlaybackResponse {
   audioBase64?: string;
   provider?: "sarvam_bulbul" | "browser_fallback";
 }
 
-const API_ORIGIN = process.env.EXPO_PUBLIC_API_ORIGIN ?? "http://localhost:4000";
-
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const origin = getApiOrigin();
   let res: Response;
   try {
-    res = await fetch(`${API_ORIGIN}${path}`, {
+    res = await fetch(`${origin}${path}`, {
       ...init,
       cache: "no-store",
       headers: {
@@ -26,7 +34,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
-    throw new Error(`Cannot reach OhoMed API at ${API_ORIGIN}. Run "npm run dev:api".`);
+    throw new Error(`Cannot reach OhoMed API at ${origin}. Make sure "npm run dev:api" is running.`);
   }
 
   const text = await res.text();
@@ -34,9 +42,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     data = text ? (JSON.parse(text) as T & { message?: string }) : null;
   } catch {
-    throw new Error(
-      `Unexpected non-JSON response from ${API_ORIGIN}${path} (${res.status}). Make sure "npm run dev:api" is running.`
-    );
+    throw new Error(`Unexpected response from ${origin}${path} (${res.status}).`);
   }
 
   if (!res.ok || !data) {
@@ -46,6 +52,15 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
+  getUiStrings(locale: LocaleCode): Promise<{ locale: LocaleCode; strings: Record<string, string> }> {
+    return requestJson<{ locale: LocaleCode; strings: Record<string, string> }>(
+      `/api/i18n/${encodeURIComponent(locale)}`
+    );
+  },
+  getScan(scanId: string, locale?: LocaleCode): Promise<ScanStateResponse> {
+    const q = locale ? `?locale=${encodeURIComponent(locale)}` : "";
+    return requestJson<ScanStateResponse>(`/api/scans/${encodeURIComponent(scanId)}${q}`);
+  },
   createScan(payload: CreateScanRequest): Promise<ScanStateResponse> {
     return requestJson<ScanStateResponse>("/api/scans", {
       method: "POST",
@@ -64,6 +79,15 @@ export const apiClient = {
   ): Promise<ScanStateResponse> {
     return requestJson<ScanStateResponse>(
       `/api/scans/${encodeURIComponent(scanId)}/prescription`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+  transcribeVoice(scanId: string, payload: VoiceAnswerRequest): Promise<VoiceAnswerResponse> {
+    return requestJson<VoiceAnswerResponse>(
+      `/api/scans/${encodeURIComponent(scanId)}/voice-answer`,
       {
         method: "POST",
         body: JSON.stringify(payload),

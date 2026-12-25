@@ -11,13 +11,18 @@ import {
   FICTIONAL_CATALOGUE,
   FICTIONAL_PRESCRIPTIONS,
   FICTIONAL_SAMPLES,
+  matchExtractedFieldsToCatalogue,
+  matchTextToCatalogue,
   toPersonalPrescriptionPanel,
   type CatalogueItem,
+  type ExtractedPackFields,
 } from "./catalogue";
 
 export interface ScanSessionInput {
   scanId: string;
-  sampleId: string;
+  sampleId?: string;
+  extractedPack?: ExtractedPackFields;
+  extractedPrescriptionText?: string;
   revision: number;
   answers: Array<{
     questionId: string;
@@ -84,8 +89,134 @@ function buildUncertainty(
  * 4. Personal prescription state is independent of product identity.
  */
 export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
-  const scenario = FICTIONAL_SAMPLES[input.sampleId];
-  if (!scenario) {
+  const scenario = input.sampleId ? FICTIONAL_SAMPLES[input.sampleId] : undefined;
+
+  let candidates: CatalogueItem[] = [];
+  if (input.extractedPack) {
+    candidates = matchExtractedFieldsToCatalogue(input.extractedPack);
+    if (candidates.length === 0 && input.extractedPrescriptionText) {
+      candidates = matchTextToCatalogue(input.extractedPrescriptionText);
+    }
+    if (candidates.length === 0) {
+      if (input.extractedPack.frontSideOnly && input.answers.length === 0) {
+        return {
+          scanId: input.scanId,
+          status: "needs_clarification",
+          revision: input.revision,
+          question: {
+            id: "q-front-side-flip",
+            field: "pack_side",
+            prompt: "Please turn the strip over and show the back side where the medicine name is printed.",
+            inputModes: ["closeup", "voice", "touch"],
+            options: [
+              {
+                id: "opt-rescan-back",
+                label: "Scan back side",
+                value: "rescan_back",
+              },
+            ],
+            allowCantTell: true,
+            revision: input.revision,
+          },
+        };
+      }
+      // Partial strip / 2-3 loose tablets without readable brand label:
+      // 1) Ask to upload prescription first
+      if (input.hasPrescription === undefined) {
+        return {
+          scanId: input.scanId,
+          status: "needs_prescription",
+          revision: input.revision,
+        };
+      }
+      // 2) If prescription was declined, ask spoken/touch clarifying questions
+      if (input.hasPrescription === false) {
+        const latestAnswer = input.answers[input.answers.length - 1];
+        if (!latestAnswer) {
+          return {
+            scanId: input.scanId,
+            status: "needs_clarification",
+            revision: input.revision,
+            question: {
+              id: "q-partial-medicine-clue",
+              field: "pack_side",
+              prompt:
+                "Only a few tablets are visible. Speak or choose what this medicine was given for or its name.",
+              inputModes: ["voice", "touch"],
+              options: [
+                {
+                  id: "opt-clue-fever",
+                  label: "Fever or pain (Dolo / Paracetamol)",
+                  value: "paracetamol fever pain",
+                },
+                {
+                  id: "opt-clue-acidity",
+                  label: "Acidity or gas (Pan 40 / Omez)",
+                  value: "acidity pan 40 omez",
+                },
+                {
+                  id: "opt-clue-allergy",
+                  label: "Allergy or cold (Cetirizine / Sinarest)",
+                  value: "allergy cold cetirizine",
+                },
+              ],
+              allowCantTell: true,
+              revision: input.revision,
+            },
+          };
+        }
+
+        if (latestAnswer.cantTell) {
+          return buildUncertainty(input.scanId, input.revision, {
+            reasonCode: "insufficient_evidence",
+            missingOrConflictingField: "Loose tablets without label",
+            explanation:
+              "Loose or cut tablets without a readable strip or prescription cannot be safely confirmed.",
+            nextUsefulAction: "Show the tablets and prescription to a nearby pharmacist before taking them.",
+            offerPharmacistHelp: true,
+          });
+        }
+
+        const spokenCandidates = matchTextToCatalogue(latestAnswer.answerValue);
+        if (spokenCandidates.length === 1) {
+          const only = spokenCandidates[0]!;
+          return {
+            scanId: input.scanId,
+            status: "identified",
+            revision: input.revision,
+            product: only.product,
+            learn: only.learn,
+            personalPrescription: toPersonalPrescriptionPanel(undefined),
+            nonPrescription: only.nonPrescription,
+          };
+        }
+        if (spokenCandidates.length > 1) {
+          return {
+            scanId: input.scanId,
+            status: "needs_clarification",
+            revision: input.revision,
+            question: {
+              id: "q-partial-pick-medicine",
+              field: "strength",
+              prompt: "Which of these matches the tablets you have? You can also speak the exact name.",
+              inputModes: ["voice", "touch"],
+              options: spokenCandidates.slice(0, 4).map((item) => ({
+                id: `opt-cand-${item.id}`,
+                label: `${item.product.brandName} (${item.expectedStrength})`,
+                value: `${item.product.brandName} ${item.expectedStrength}`,
+              })),
+              allowCantTell: true,
+              revision: input.revision,
+            },
+          };
+        }
+      }
+    }
+  } else if (scenario) {
+    candidates = scenario.candidateProductIds
+      .map((id) => FICTIONAL_CATALOGUE[id])
+      .filter((item): item is CatalogueItem => Boolean(item));
+  } else {
     return buildUncertainty(input.scanId, input.revision, {
       reasonCode: "insufficient_evidence",
       missingOrConflictingField: "Pack evidence",
@@ -94,10 +225,6 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
       offerPharmacistHelp: true,
     });
   }
-
-  const candidates = scenario.candidateProductIds
-    .map((id) => FICTIONAL_CATALOGUE[id])
-    .filter((item): item is CatalogueItem => Boolean(item));
 
   if (candidates.length === 0) {
     return buildUncertainty(input.scanId, input.revision, {
@@ -163,7 +290,7 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
   const matched = matchingByAnswer[0]!;
 
   // Rule 2: Conflict between pack observation / prescription and matched item
-  if (scenario.packVisibility === "conflict") {
+  if (scenario?.packVisibility === "conflict") {
     return buildUncertainty(input.scanId, input.revision, {
       reasonCode: "strength_conflict",
       missingOrConflictingField: "Strength (pack vs prescription)",
@@ -175,7 +302,7 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
     });
   }
 
-  const rxId = input.prescriptionSampleId ?? scenario.prescriptionId;
+  const rxId = input.prescriptionSampleId ?? scenario?.prescriptionId;
   const rx = rxId ? FICTIONAL_PRESCRIPTIONS[rxId] : undefined;
 
   // Check if prescription links to a different product
@@ -198,6 +325,17 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
     personalPrescription: toPersonalPrescriptionPanel(rx),
     nonPrescription: matched.nonPrescription,
   };
+}
+
+function cleanForSpeech(text: string): string {
+  return text
+    .replace(/\((?:fictional sample|fictional|sample)\)/gi, "")
+    .replace(/\b(\d+(?:\.\d+)?)\s*mg\b/gi, "$1 milligram")
+    .replace(/\b(\d+(?:\.\d+)?)\s*mcg\b/gi, "$1 microgram")
+    .replace(/\b(\d+(?:\.\d+)?)\s*ml\b/gi, "$1 milliliter")
+    .replace(/\b(\d+(?:\.\d+)?)\s*g\b/gi, "$1 gram")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export function evaluatePlayback(
@@ -252,6 +390,25 @@ export function evaluatePlayback(
     };
   }
 
+  if (scan.status === "needs_clarification" && scan.question) {
+    return {
+      allowed: true,
+      locale: request.locale,
+      textToSpeak: `${scan.question.prompt} Please tap the Speak button below to answer.`,
+      revision: scan.revision,
+    };
+  }
+
+  if (scan.status === "needs_prescription") {
+    return {
+      allowed: true,
+      locale: request.locale,
+      textToSpeak:
+        "Only a few tablets are visible. Please upload your prescription, or tap the Speak button below.",
+      revision: scan.revision,
+    };
+  }
+
   if (scan.status !== "identified" || !scan.product) {
     return {
       allowed: false,
@@ -261,14 +418,31 @@ export function evaluatePlayback(
     };
   }
 
-  if (request.section === "product") {
+  if (request.section === "product" || request.section === "non_prescription") {
     const ingredients = scan.product.genericIngredients
-      .map((i) => `${i.name} ${i.strength}`)
+      .map((i) => `${cleanForSpeech(i.name)} ${i.strength}`)
       .join(", ");
+    const parts = [
+      `This is ${cleanForSpeech(scan.product.brandName)}, a ${scan.product.formulation.toLowerCase()} containing ${ingredients}.`,
+    ];
+    if (scan.learn?.commonUses.length) {
+      parts.push(`It is commonly used for ${cleanForSpeech(scan.learn.commonUses.join(", "))}`);
+    }
+    if (scan.nonPrescription?.applicable) {
+      const guidance = [scan.nonPrescription.directions, scan.nonPrescription.durationLimit]
+        .filter(Boolean)
+        .join(" ");
+      if (guidance.trim()) {
+        parts.push(cleanForSpeech(guidance));
+      }
+    }
+    if (scan.learn?.precautions.length) {
+      parts.push(`Please keep in mind: ${cleanForSpeech(scan.learn.precautions.join(" "))}`);
+    }
     return {
       allowed: true,
       locale: request.locale,
-      textToSpeak: `${scan.product.brandName}. Contains ${ingredients}. ${scan.product.formulation}, ${scan.product.releaseType}.`,
+      textToSpeak: parts.join(" "),
       revision: scan.revision,
     };
   }
@@ -277,16 +451,7 @@ export function evaluatePlayback(
     return {
       allowed: true,
       locale: request.locale,
-      textToSpeak: `Uses: ${scan.learn.commonUses.join(" ")} Precautions: ${scan.learn.precautions.join(" ")}`,
-      revision: scan.revision,
-    };
-  }
-
-  if (request.section === "non_prescription" && scan.nonPrescription?.applicable) {
-    return {
-      allowed: true,
-      locale: request.locale,
-      textToSpeak: `${scan.nonPrescription.generalLabelNote ?? ""} ${scan.nonPrescription.directions ?? ""} ${scan.nonPrescription.durationLimit ?? ""}`,
+      textToSpeak: `Uses: ${scan.learn.commonUses.join(" ")} Please keep in mind: ${scan.learn.precautions.join(" ")}`,
       revision: scan.revision,
     };
   }

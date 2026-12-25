@@ -1,20 +1,33 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+
+try {
+  process.loadEnvFile?.("../../.env");
+} catch {
+  // .env is optional in CI/production where env vars are injected directly
+}
 import {
   AttachPrescriptionRequestSchema,
   CreateScanRequestSchema,
+  LocaleCodeSchema,
   PlaybackRequestSchema,
   ReviewDecisionRequestSchema,
   SubmitAnswerRequestSchema,
+  VoiceAnswerRequestSchema,
   type ErrorResponse,
 } from "@ohomed/contracts";
 import { FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
+import { getLocalizedUiStrings, localizeScanResponse, warmAllLocales } from "./i18n/translator.js";
+import { parseAndValidateImageDataUrl } from "./media/validate.js";
 import { getSarvamStatus, sarvamClient } from "./sarvam/client.js";
 import { createSession, getSession, revokeSession } from "./store.js";
 
 const PORT = Number(process.env.PORT ?? 4000);
 const ALLOWED_ORIGINS = new Set(
-  (process.env.ALLOWED_ORIGINS ?? "http://localhost:8081,http://localhost:3000")
+  (
+    process.env.ALLOWED_ORIGINS ??
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8081,http://localhost:3000"
+  )
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean)
@@ -56,7 +69,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   return raw ? JSON.parse(raw) : {};
 }
 
-export const server = createServer(async (req, res) => {
+export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   setSecurityHeaders(req, res);
 
   if (req.method === "OPTIONS") {
@@ -83,6 +96,18 @@ export const server = createServer(async (req, res) => {
       return;
     }
 
+    const i18nMatch = pathname.match(/^\/api\/i18n\/([^/]+)$/);
+    if (req.method === "GET" && i18nMatch) {
+      const parsedLocale = LocaleCodeSchema.safeParse(i18nMatch[1]);
+      if (!parsedLocale.success) {
+        sendError(res, 400, "INVALID_INPUT", "Unsupported locale.");
+        return;
+      }
+      const strings = await getLocalizedUiStrings(parsedLocale.data);
+      sendJson(res, 200, { locale: parsedLocale.data, strings });
+      return;
+    }
+
     if (req.method === "POST" && pathname === "/api/scans") {
       const body = await readJsonBody(req);
       const parsed = CreateScanRequestSchema.safeParse(body);
@@ -91,11 +116,35 @@ export const server = createServer(async (req, res) => {
         return;
       }
 
+      let extractedPack = undefined;
+      if (parsed.data.imageDataUrl) {
+        const validated = parseAndValidateImageDataUrl(parsed.data.imageDataUrl);
+        if (!validated) {
+          sendError(
+            res,
+            400,
+            "INVALID_INPUT",
+            "Unsupported image format or size. Use JPEG, PNG, or WebP under 3 MB."
+          );
+          return;
+        }
+        const doc = await sarvamClient.parseDocument({
+          imageBase64: validated.base64,
+          mimeType: validated.mimeType,
+          locale: parsed.data.locale,
+          mode: "printed",
+        });
+        const extracted = await sarvamClient.extractPackFields({ lines: doc.lines });
+        extractedPack = extracted.fields;
+      }
+
       const scanId = randomUUID();
-      const sampleId = parsed.data.sampleId ?? "sample_clear_otc";
+      const sampleId = extractedPack ? undefined : (parsed.data.sampleId ?? "sample_clear_otc");
       const session = {
         scanId,
         sampleId,
+        extractedPack,
+        locale: parsed.data.locale,
         revision: 1,
         answers: [],
         hasPrescription: parsed.data.hasPrescription,
@@ -104,7 +153,8 @@ export const server = createServer(async (req, res) => {
         revoked: false,
       };
       createSession(session);
-      sendJson(res, 201, evaluateScan(session));
+      const decision = await localizeScanResponse(evaluateScan(session), session.locale);
+      sendJson(res, 201, decision);
       return;
     }
 
@@ -115,7 +165,9 @@ export const server = createServer(async (req, res) => {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;
       }
-      sendJson(res, 200, evaluateScan(session));
+      const reqLocale = LocaleCodeSchema.safeParse(url.searchParams.get("locale"));
+      const targetLocale = reqLocale.success ? reqLocale.data : session.locale;
+      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), targetLocale));
       return;
     }
 
@@ -143,7 +195,32 @@ export const server = createServer(async (req, res) => {
         cantTell: parsed.data.cantTell,
       });
       session.revision += 1;
-      sendJson(res, 200, evaluateScan(session));
+      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), session.locale));
+      return;
+    }
+
+    const voiceMatch = pathname.match(/^\/api\/scans\/([^/]+)\/voice-answer$/);
+    if (req.method === "POST" && voiceMatch) {
+      const session = getSession(voiceMatch[1]!);
+      if (!session) {
+        sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
+        return;
+      }
+      const body = await readJsonBody(req);
+      const parsed = VoiceAnswerRequestSchema.safeParse(body);
+      if (!parsed.success) {
+        sendError(res, 400, "INVALID_INPUT", "Invalid voice answer payload.");
+        return;
+      }
+      if (parsed.data.revision !== session.revision) {
+        sendError(res, 409, "STALE_REVISION", "Stale scan revision; please refresh.");
+        return;
+      }
+      const transcription = await sarvamClient.transcribeSpeech({
+        audioBase64: parsed.data.audioBase64,
+        locale: parsed.data.locale,
+      });
+      sendJson(res, 200, transcription);
       return;
     }
 
@@ -168,13 +245,30 @@ export const server = createServer(async (req, res) => {
       if (parsed.data.declined) {
         session.hasPrescription = false;
         session.prescriptionSampleId = undefined;
+        session.extractedPrescriptionText = undefined;
+      } else if (parsed.data.prescriptionDataUrl) {
+        const validated = parseAndValidateImageDataUrl(parsed.data.prescriptionDataUrl);
+        if (!validated) {
+          sendError(
+            res,
+            400,
+            "INVALID_INPUT",
+            "Unsupported prescription image format or size. Use JPEG, PNG, or WebP under 3 MB."
+          );
+          return;
+        }
+        session.hasPrescription = true;
+        session.extractedPrescriptionText = await sarvamClient.parsePrescriptionImage({
+          imageBase64: validated.base64,
+          mimeType: validated.mimeType,
+        });
       } else {
         session.hasPrescription = true;
         session.prescriptionSampleId =
           parsed.data.prescriptionSampleId ?? "rx-glucofict-verified";
       }
       session.revision += 1;
-      sendJson(res, 200, evaluateScan(session));
+      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), session.locale));
       return;
     }
 
@@ -194,12 +288,18 @@ export const server = createServer(async (req, res) => {
       const current = evaluateScan(session);
       const playback = evaluatePlayback(current, parsed.data);
       if (playback.allowed && playback.textToSpeak) {
-        const tts = await sarvamClient.synthesizeSpeech({
+        const translated = await sarvamClient.translateText({
           text: playback.textToSpeak,
+          sourceLocale: "en",
+          targetLocale: playback.locale,
+        });
+        const localizedText = translated.translatedText;
+        const tts = await sarvamClient.synthesizeSpeech({
+          text: localizedText,
           locale: playback.locale,
           speed: parsed.data.speed,
         });
-        sendJson(res, 200, { ...playback, ...tts });
+        sendJson(res, 200, { ...playback, textToSpeak: localizedText, ...tts });
         return;
       }
       sendJson(res, playback.allowed ? 200 : 403, playback);
@@ -234,10 +334,15 @@ export const server = createServer(async (req, res) => {
   } catch {
     sendError(res, 500, "INVALID_INPUT", "Unexpected server error.");
   }
+}
+
+export const server = createServer((req, res) => {
+  void handleRequest(req, res);
 });
 
-if (process.env.NODE_ENV !== "test") {
+if (process.env.NODE_ENV !== "test" && !process.env.VERCEL) {
   server.listen(PORT, () => {
     console.log(`OhoMed API listening on http://localhost:${PORT}`);
+    void warmAllLocales();
   });
 }

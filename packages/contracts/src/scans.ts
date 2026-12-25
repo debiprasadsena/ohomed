@@ -126,6 +126,22 @@ export const AttachPrescriptionRequestSchema = z.object({
 });
 export type AttachPrescriptionRequest = z.infer<typeof AttachPrescriptionRequestSchema>;
 
+export const VoiceAnswerRequestSchema = z.object({
+  questionId: z.string(),
+  revision: z.number().int().nonnegative(),
+  locale: LocaleCodeSchema,
+  audioBase64: z.string().min(1).max(6_000_000),
+});
+export type VoiceAnswerRequest = z.infer<typeof VoiceAnswerRequestSchema>;
+
+export const VoiceAnswerResponseSchema = z.object({
+  transcript: z.string(),
+  confidence: z.number().min(0).max(1),
+  provider: z.enum(["sarvam_saaras", "mock"]),
+  needsConfirmation: z.boolean(),
+});
+export type VoiceAnswerResponse = z.infer<typeof VoiceAnswerResponseSchema>;
+
 export const SubmitAnswerRequestSchema = z.object({
   questionId: z.string(),
   revision: z.number().int().nonnegative(),

@@ -87,4 +87,51 @@ describe("OhoMed API contracts", () => {
     const afterDel = await fetch(`${baseUrl}/api/scans/${created.scanId}`);
     expect(afterDel.status).toBe(404);
   });
+
+  it("validates imageDataUrl, runs Document AI + 105B pipeline, and transcribes voice answers", async () => {
+    const invalidImgRes = await fetch(`${baseUrl}/api/scans`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source: "upload",
+        imageDataUrl: "data:text/plain;base64,SGVsbG8=",
+        consentAccepted: true,
+        locale: "en",
+      }),
+    });
+    expect(invalidImgRes.status).toBe(400);
+
+    const validImgRes = await fetch(`${baseUrl}/api/scans`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source: "upload",
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        consentAccepted: true,
+        locale: "en",
+      }),
+    });
+    expect(validImgRes.status).toBe(201);
+    const imgScan = (await validImgRes.json()) as {
+      scanId: string;
+      status: string;
+      question: { id: string; revision: number };
+    };
+    expect(imgScan.status).toBe("needs_clarification");
+
+    const voiceRes = await fetch(`${baseUrl}/api/scans/${imgScan.scanId}/voice-answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        questionId: imgScan.question.id,
+        revision: imgScan.question.revision,
+        locale: "en",
+        audioBase64: "UklGRg==",
+      }),
+    });
+    expect(voiceRes.status).toBe(200);
+    const voiceData = (await voiceRes.json()) as { transcript: string; provider: string };
+    expect(voiceData.transcript).toBe("500 mg");
+    expect(voiceData.provider).toBe("mock");
+  });
 });

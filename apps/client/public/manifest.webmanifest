@@ -1,0 +1,16 @@
+{
+  "name": "OhoMed",
+  "short_name": "OhoMed",
+  "description": "Scan it. Hear it. Understand it.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F6",
+  "theme_color": "#1F6B4C",
+  "icons": [
+    {
+      "src": "/symbol-brand.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { matchExtractedFieldsToCatalogue } from "./catalogue";
 import { evaluatePlayback, evaluateScan } from "./decision";
 
 describe("evaluateScan safety rules", () => {
@@ -94,5 +95,55 @@ describe("evaluateScan safety rules", () => {
     });
     expect(allowed.allowed).toBe(true);
     expect(allowed.textToSpeak).toContain("Not stated");
+  });
+
+  it("matches extracted OCR fields to catalogue and still requires clarification", () => {
+    const matches = matchExtractedFieldsToCatalogue({
+      brandName: "GlucoFict",
+      evidenceLineIds: ["L1"],
+    });
+    expect(matches.map((m) => m.id)).toEqual(["glucofict-500", "glucofict-850"]);
+
+    const scan = evaluateScan({
+      scanId: "scan-ocr-1",
+      extractedPack: {
+        brandName: "FictiRelief 500",
+        strength: "500 mg",
+        evidenceLineIds: ["L1", "L2"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(scan.status).toBe("needs_clarification");
+  });
+
+  it("handles loose/partial tablets by asking for prescription, then voice clues", () => {
+    const step1 = evaluateScan({
+      scanId: "scan-loose-1",
+      extractedPack: { evidenceLineIds: [] },
+      revision: 1,
+      answers: [],
+    });
+    expect(step1.status).toBe("needs_prescription");
+
+    const step2 = evaluateScan({
+      scanId: "scan-loose-1",
+      extractedPack: { evidenceLineIds: [] },
+      hasPrescription: false,
+      revision: 2,
+      answers: [],
+    });
+    expect(step2.status).toBe("needs_clarification");
+    expect(step2.question?.inputModes).toContain("voice");
+
+    const step3 = evaluateScan({
+      scanId: "scan-loose-1",
+      extractedPack: { evidenceLineIds: [] },
+      hasPrescription: false,
+      revision: 3,
+      answers: [{ questionId: "q-partial-medicine-clue", answerValue: "Dolo 650" }],
+    });
+    expect(step3.status).toBe("identified");
+    expect(step3.product?.brandName).toBe("Dolo 650");
   });
 });

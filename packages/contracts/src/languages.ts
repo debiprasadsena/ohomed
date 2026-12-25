@@ -1,6 +1,18 @@
 import { z } from "zod";
 
-export const LocaleCodeSchema = z.enum(["en", "hi", "or", "ml", "kn", "te", "ta", "mr"]);
+export const LocaleCodeSchema = z.enum([
+  "en",
+  "hi",
+  "or",
+  "ml",
+  "kn",
+  "te",
+  "ta",
+  "mr",
+  "bn",
+  "gu",
+  "pa",
+]);
 export type LocaleCode = z.infer<typeof LocaleCodeSchema>;
 
 export const LanguageCapabilitySchema = z.object({
@@ -85,6 +97,33 @@ export const LANGUAGE_CAPABILITIES: Record<LocaleCode, LanguageCapability> = {
     code: "mr",
     nativeName: "मराठी",
     englishName: "Marathi",
+    rtl: false,
+    services: { interface: true, ocr: true, speechInput: true, playback: true },
+    reviewStatus: "draft",
+    fallbackPlaybackLocale: "en",
+  },
+  bn: {
+    code: "bn",
+    nativeName: "বাংলা",
+    englishName: "Bengali",
+    rtl: false,
+    services: { interface: true, ocr: true, speechInput: true, playback: true },
+    reviewStatus: "draft",
+    fallbackPlaybackLocale: "en",
+  },
+  gu: {
+    code: "gu",
+    nativeName: "ગુજરાતી",
+    englishName: "Gujarati",
+    rtl: false,
+    services: { interface: true, ocr: true, speechInput: true, playback: true },
+    reviewStatus: "draft",
+    fallbackPlaybackLocale: "en",
+  },
+  pa: {
+    code: "pa",
+    nativeName: "ਪੰਜਾਬੀ",
+    englishName: "Punjabi",
     rtl: false,
     services: { interface: true, ocr: true, speechInput: true, playback: true },
     reviewStatus: "draft",

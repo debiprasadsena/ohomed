@@ -4,6 +4,7 @@ import type {
   PersonalPrescriptionPanel,
   ProductFactPanel,
 } from "@ohomed/contracts";
+import { REAL_MEDICINE_CATALOGUE } from "./real-catalogue";
 
 export interface CatalogueItem {
   id: string;
@@ -211,6 +212,104 @@ export const FICTIONAL_SAMPLES: Record<string, FictionalSampleScenario> = {
     observedStrength: "500 mg",
   },
 };
+
+export interface ExtractedPackFields {
+  brandName?: string;
+  strength?: string;
+  formulation?: string;
+  ingredients?: string[];
+  evidenceLineIds: string[];
+  partialOrLoose?: boolean;
+  frontSideOnly?: boolean;
+  visualClues?: string;
+}
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+export function getAllCatalogueItems(): CatalogueItem[] {
+  return [
+    ...Object.values(REAL_MEDICINE_CATALOGUE),
+    ...Object.values(FICTIONAL_CATALOGUE),
+  ];
+}
+
+export function matchTextToCatalogue(queryText: string): CatalogueItem[] {
+  const raw = queryText.trim().toLowerCase();
+  const norm = normalizeText(raw);
+  if (!norm) return [];
+
+  const allItems = getAllCatalogueItems().filter((i) => i.labelStatus === "current");
+
+  // 1. Direct brand or ingredient match inside spoken/prescription text
+  const direct = allItems.filter((item) => {
+    const brandTokens = item.product.brandName.toLowerCase().split(/[\s/]+/).filter((t) => t.length > 2);
+    const brandHit = brandTokens.some((tok) => raw.includes(tok) || norm.includes(normalizeText(tok)));
+    const ingHit = item.product.genericIngredients.some((gi) =>
+      raw.includes(gi.name.toLowerCase()) || norm.includes(normalizeText(gi.name))
+    );
+    return brandHit || ingHit;
+  });
+
+  if (direct.length > 0) {
+    // If strength is also mentioned (e.g. "650" or "500"), narrow further
+    const strengthMatches = direct.filter((item) => {
+      const num = item.expectedStrength.match(/\d+/)?.[0];
+      return num ? raw.includes(num) : false;
+    });
+    return strengthMatches.length > 0 ? strengthMatches : direct;
+  }
+
+  // 2. Symptom / purpose keywords from spoken reply
+  if (/(fever|pain|headache|body|bukhar|dard)/i.test(raw)) {
+    return allItems.filter((i) => ["dolo-650", "calpol-500", "combiflam"].includes(i.id));
+  }
+  if (/(acid|gas|heartburn|stomach|acidity|gastric)/i.test(raw)) {
+    return allItems.filter((i) => ["pan-40", "pan-d", "omez-20"].includes(i.id));
+  }
+  if (/(allergy|cold|sneeze|runny|itch|khujli|zukam)/i.test(raw)) {
+    return allItems.filter((i) => ["cetirizine-10", "levocetirizine-5", "sinarest"].includes(i.id));
+  }
+  return [];
+}
+
+export function matchExtractedFieldsToCatalogue(
+  extracted: ExtractedPackFields
+): CatalogueItem[] {
+  const brandNorm = normalizeText(extracted.brandName ?? "");
+  const strengthNorm = normalizeText(extracted.strength ?? "");
+
+  if (!brandNorm && (!extracted.ingredients || extracted.ingredients.length === 0)) {
+    return [];
+  }
+
+  const allItems = getAllCatalogueItems();
+
+  return allItems.filter((item) => {
+    const itemBrandNorm = normalizeText(item.product.brandName);
+    const brandMatch =
+      brandNorm.length > 0 &&
+      (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm));
+    const ingredientMatch =
+      extracted.ingredients?.some((ing) => {
+        const ingNorm = normalizeText(ing);
+        return (
+          ingNorm.length > 2 &&
+          item.product.genericIngredients.some((gi) => {
+            const giNorm = normalizeText(gi.name);
+            return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
+          })
+        );
+      }) ?? false;
+
+    if (!brandMatch && !ingredientMatch) return false;
+    if (strengthNorm && !normalizeText(item.expectedStrength).includes(strengthNorm)) {
+      return false;
+    }
+    return true;
+  });
+}
 
 export function toPersonalPrescriptionPanel(
   rx?: FictionalPrescription

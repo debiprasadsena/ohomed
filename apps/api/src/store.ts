@@ -1,6 +1,8 @@
+import type { LocaleCode } from "@ohomed/contracts";
 import type { ScanSessionInput } from "@ohomed/domain";
 
 export interface StoredScanSession extends ScanSessionInput {
+  locale: LocaleCode;
   createdAt: number;
   revoked: boolean;
 }
