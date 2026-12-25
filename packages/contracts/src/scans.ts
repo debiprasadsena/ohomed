@@ -154,6 +154,7 @@ export const ScanStateResponseSchema = z.object({
   scanId: z.string(),
   status: ScanStatusSchema,
   revision: z.number().int().nonnegative(),
+  sessionToken: z.string().optional(),
   question: ScanQuestionSchema.optional(),
   product: ProductFactPanelSchema.optional(),
   learn: LearnPanelSchema.optional(),

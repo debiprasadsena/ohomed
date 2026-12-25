@@ -3,6 +3,16 @@ import type { ExtractedPackFields } from "@ohomed/domain";
 
 const SARVAM_BASE_URL = process.env.SARVAM_API_BASE_URL ?? "https://api.sarvam.ai";
 const SARVAM_TIMEOUT_MS = 12_000;
+const translationCache = new Map<string, string>();
+const ttsCache = new Map<string, string>();
+
+function setBoundedCache(cache: Map<string, string>, key: string, value: string, max = 120) {
+  if (cache.size >= max) {
+    const firstKey = cache.keys().next().value;
+    if (firstKey !== undefined) cache.delete(firstKey);
+  }
+  cache.set(key, value);
+}
 
 export interface ParsedLine {
   lineId: string;
@@ -74,7 +84,11 @@ export const sarvamClient = {
     mimeType: string;
     locale: LocaleCode;
     mode: "printed" | "handwritten" | "mixed";
-  }): Promise<{ lines: ParsedLine[]; provider: "sarvam_doc_ai" | "mock" }> {
+  }): Promise<{
+    lines: ParsedLine[];
+    extracted?: ExtractedPackFields;
+    provider: "sarvam_doc_ai" | "mock";
+  }> {
     const apiKey = getApiKey();
     if (!apiKey) {
       return {
@@ -105,7 +119,7 @@ export const sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: "Read all visible text printed on this medicine pack, blister strip, or loose tablets. Return a JSON object only: {\"lines\": [\"line 1\", \"line 2\", ...]}. Include brand name, generic ingredients, strength (e.g. 500 mg, 650 mg), and dosage form if visible. If the image only shows the plain/shiny front side of a blister strip without a readable name or strength, include \"FRONT_SIDE_ONLY\". If only loose tablets are visible, include \"LOOSE_OR_PARTIAL_STRIP\". Do not guess anything not printed.",
+                  text: "Carefully inspect the entire image for any medicine strip, blister pack, box, bottle, sachet, or tablet—even if it is small, angled, held in a hand, or not close to the camera. Read every visible brand word, strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient printed on it, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without a readable name or strength. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine, blister pack, pill, or pharmacy item anywhere in the photo. Do not guess anything not printed.",
                 },
                 {
                   type: "image_url",
@@ -129,11 +143,36 @@ export const sarvamClient = {
     const raw = (data.choices?.[0]?.message?.content ?? "{}").trim();
     const jsonText = raw.match(/\{[\s\S]*\}/)?.[0] ?? "{}";
     let rawLines: string[] = [];
+    let extracted: ExtractedPackFields | undefined;
     try {
-      const parsed = JSON.parse(jsonText) as { lines?: unknown };
+      const parsed = JSON.parse(jsonText) as {
+        lines?: unknown;
+        brandName?: string | null;
+        strength?: string | null;
+        formulation?: string | null;
+        ingredients?: unknown;
+        frontSideOnly?: boolean;
+        notMedicine?: boolean;
+      };
       if (Array.isArray(parsed.lines)) {
         rawLines = parsed.lines.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
       }
+      const isNotMed =
+        Boolean(parsed.notMedicine) || rawLines.some((l) => /NOT_MEDICINE/i.test(l));
+      const isFrontOnly =
+        Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l));
+      extracted = {
+        brandName: parsed.brandName ?? undefined,
+        strength: parsed.strength ?? undefined,
+        formulation: parsed.formulation ?? undefined,
+        ingredients: Array.isArray(parsed.ingredients)
+          ? parsed.ingredients.filter((x): x is string => typeof x === "string")
+          : undefined,
+        evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
+        rawText: rawLines.join(" "),
+        frontSideOnly: isFrontOnly,
+        notMedicine: isNotMed,
+      };
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
     }
@@ -143,12 +182,22 @@ export const sarvamClient = {
       text: text.trim(),
     }));
 
-    return { lines, provider: "sarvam_doc_ai" };
+    return { lines, extracted, provider: "sarvam_doc_ai" };
   },
 
   async extractPackFields(params: {
     lines: ParsedLine[];
   }): Promise<{ fields: ExtractedPackFields; provider: "sarvam_105b" | "mock" }> {
+    if (params.lines.some((l) => /NOT_MEDICINE/i.test(l.text))) {
+      return {
+        provider: "sarvam_105b",
+        fields: {
+          notMedicine: true,
+          evidenceLineIds: [],
+        },
+      };
+    }
+
     const apiKey = getApiKey();
     if (!apiKey) {
       const joined = params.lines.map((l) => l.text).join(" ");
@@ -296,8 +345,20 @@ export const sarvamClient = {
     }
 
     const audioBytes = Buffer.from(params.audioBase64, "base64");
+    const isWav = audioBytes.subarray(0, 4).toString("ascii") === "RIFF";
+    const isMp4 = audioBytes.subarray(4, 8).toString("ascii") === "ftyp";
+    const isOgg = audioBytes.subarray(0, 4).toString("ascii") === "OggS";
+    const mime = isWav
+      ? "audio/wav"
+      : isMp4
+        ? "audio/mp4"
+        : isOgg
+          ? "audio/ogg"
+          : "audio/webm";
+    const ext = isWav ? "wav" : isMp4 ? "mp4" : isOgg ? "ogg" : "webm";
+
     const form = new FormData();
-    form.append("file", new Blob([audioBytes], { type: "audio/webm" }), "voice.webm");
+    form.append("file", new Blob([audioBytes], { type: mime }), `voice.${ext}`);
     form.append("model", "saaras:v3");
     form.append("mode", "codemix");
     form.append("language_code", LOCALE_TO_SARVAM[params.locale]);
@@ -311,7 +372,14 @@ export const sarvamClient = {
     });
 
     if (!res.ok) {
-      throw new Error(`Saaras transcription failed (${res.status})`);
+      const errBody = await res.text().catch(() => "");
+      console.error("[OhoMed STT error]", res.status, mime, errBody);
+      return {
+        transcript: "",
+        confidence: 0,
+        provider: "sarvam_saaras",
+        needsConfirmation: true,
+      };
     }
 
     const data = (await res.json()) as { transcript?: string; confidence?: number };
@@ -333,6 +401,12 @@ export const sarvamClient = {
     const apiKey = getApiKey();
     if (!apiKey) {
       return { provider: "browser_fallback" };
+    }
+
+    const cacheKey = `${params.locale}::${params.speed}::${params.text}`;
+    const cachedAudio = ttsCache.get(cacheKey);
+    if (cachedAudio) {
+      return { audioBase64: cachedAudio, provider: "sarvam_bulbul" };
     }
 
     const res = await fetchWithTimeout(`${SARVAM_BASE_URL}/text-to-speech`, {
@@ -357,9 +431,11 @@ export const sarvamClient = {
 
     const data = (await res.json()) as { audios?: string[] };
     const audioBase64 = data.audios?.[0];
-    return audioBase64
-      ? { audioBase64, provider: "sarvam_bulbul" }
-      : { provider: "browser_fallback" };
+    if (audioBase64) {
+      setBoundedCache(ttsCache, cacheKey, audioBase64, 60);
+      return { audioBase64, provider: "sarvam_bulbul" };
+    }
+    return { provider: "browser_fallback" };
   },
 
   async translateText(params: {
@@ -372,6 +448,12 @@ export const sarvamClient = {
       return { translatedText: params.text, provider: "mock" };
     }
 
+    const cacheKey = `${params.sourceLocale}::${params.targetLocale}::${params.text}`;
+    const cached = translationCache.get(cacheKey);
+    if (cached) {
+      return { translatedText: cached, provider: "sarvam_translate" };
+    }
+
     const res = await fetchWithTimeout(`${SARVAM_BASE_URL}/translate`, {
       method: "POST",
       headers: {
@@ -382,7 +464,7 @@ export const sarvamClient = {
         input: params.text,
         source_language_code: LOCALE_TO_SARVAM[params.sourceLocale],
         target_language_code: LOCALE_TO_SARVAM[params.targetLocale],
-        mode: "modern-colloquial",
+        mode: "classic-colloquial",
         output_script: "fully-native",
       }),
     });
@@ -392,8 +474,12 @@ export const sarvamClient = {
     }
 
     const data = (await res.json()) as { translated_text?: string };
+    const translatedText = data.translated_text ?? params.text;
+    if (data.translated_text) {
+      setBoundedCache(translationCache, cacheKey, translatedText, 200);
+    }
     return {
-      translatedText: data.translated_text ?? params.text,
+      translatedText,
       provider: "sarvam_translate",
     };
   },

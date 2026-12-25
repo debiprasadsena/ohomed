@@ -69,13 +69,15 @@ export const cameraController = {
   },
   capture(videoEl: HTMLVideoElement): PickedImage | null {
     if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
     const canvas = document.createElement("canvas");
-    canvas.width = videoEl.videoWidth;
-    canvas.height = videoEl.videoHeight;
+    canvas.width = Math.round(videoEl.videoWidth * scale);
+    canvas.height = Math.round(videoEl.videoHeight * scale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
       previewUrl: dataUrl,

@@ -1,4 +1,4 @@
-import type { LocaleCode, ScanStateResponse } from "@ohomed/contracts";
+import { UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { sarvamClient } from "../sarvam/client.js";
 
 export const EN_UI_STRINGS = {
@@ -40,6 +40,7 @@ export const EN_UI_STRINGS = {
   source: "Source",
   listen: "Listen",
   stopSpeaking: "Stop",
+  closeBtn: "Close",
   findPharmacist: "Find nearby pharmacist or doctor",
   generalInfoFooter: "General information, not a prescription.",
   sampleClearOtc: "Clear strip (FictiRelief 500)",
@@ -50,7 +51,12 @@ export const EN_UI_STRINGS = {
 
 export type UiDictionary = Record<keyof typeof EN_UI_STRINGS, string>;
 
-const uiCache = new Map<LocaleCode, UiDictionary>([["en", { ...EN_UI_STRINGS }]]);
+const uiCache = new Map<LocaleCode, UiDictionary>(
+  (Object.entries(UI_TRANSLATIONS) as Array<[LocaleCode, UiDictionary]>).map(([k, v]) => [
+    k,
+    { ...EN_UI_STRINGS, ...v },
+  ])
+);
 const textCache = new Map<string, string>();
 
 async function translateCachedWithStatus(

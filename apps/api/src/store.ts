@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { LocaleCode } from "@ohomed/contracts";
 import type { ScanSessionInput } from "@ohomed/domain";
 
@@ -9,14 +10,51 @@ export interface StoredScanSession extends ScanSessionInput {
 
 const sessions = new Map<string, StoredScanSession>();
 
+function getSessionSecret(): string {
+  return process.env.SARVAM_API_KEY?.trim() || "ohomed-local-session-secret";
+}
+
+export function signSessionToken(session: StoredScanSession): string {
+  const payload = Buffer.from(JSON.stringify(session), "utf-8").toString("base64url");
+  const sig = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function verifySessionToken(token: string | undefined): StoredScanSession | undefined {
+  if (!token) return undefined;
+  const parts = token.split(".");
+  if (parts.length !== 2) return undefined;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return undefined;
+  const expected = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf-8")) as StoredScanSession;
+    return parsed && parsed.scanId && !parsed.revoked ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function createSession(session: StoredScanSession): void {
   sessions.set(session.scanId, session);
 }
 
-export function getSession(scanId: string): StoredScanSession | undefined {
+export function getSession(scanId: string, fallbackToken?: string): StoredScanSession | undefined {
   const session = sessions.get(scanId);
-  if (!session || session.revoked) return undefined;
-  return session;
+  if (session) {
+    return session.revoked ? undefined : session;
+  }
+  const hydrated = verifySessionToken(fallbackToken);
+  if (hydrated && hydrated.scanId === scanId) {
+    sessions.set(scanId, hydrated);
+    return hydrated;
+  }
+  return undefined;
 }
 
 export function revokeSession(scanId: string): boolean {

@@ -219,8 +219,10 @@ export interface ExtractedPackFields {
   formulation?: string;
   ingredients?: string[];
   evidenceLineIds: string[];
+  rawText?: string;
   partialOrLoose?: boolean;
   frontSideOnly?: boolean;
+  notMedicine?: boolean;
   visualClues?: string;
 }
 

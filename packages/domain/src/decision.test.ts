@@ -146,4 +146,19 @@ describe("evaluateScan safety rules", () => {
     expect(step3.status).toBe("identified");
     expect(step3.product?.brandName).toBe("Dolo 650");
   });
+
+  it("skips redundant strength prompt for unique real-medicine photo scans", () => {
+    const scan = evaluateScan({
+      scanId: "scan-real-dolo",
+      extractedPack: {
+        brandName: "Dolo 650",
+        strength: "650 mg",
+        evidenceLineIds: ["L1"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(scan.status).toBe("identified");
+    expect(scan.product?.brandName).toBe("Dolo 650");
+  });
 });

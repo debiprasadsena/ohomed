@@ -20,7 +20,7 @@ import { FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domai
 import { getLocalizedUiStrings, localizeScanResponse, warmAllLocales } from "./i18n/translator.js";
 import { parseAndValidateImageDataUrl } from "./media/validate.js";
 import { getSarvamStatus, sarvamClient } from "./sarvam/client.js";
-import { createSession, getSession, revokeSession } from "./store.js";
+import { createSession, getSession, revokeSession, signSessionToken, type StoredScanSession } from "./store.js";
 
 const PORT = Number(process.env.PORT ?? 4000);
 const ALLOWED_ORIGINS = new Set(
@@ -40,7 +40,7 @@ function setSecurityHeaders(req: IncomingMessage, res: ServerResponse): void {
     res.setHeader("Vary", "Origin");
   }
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-OhoMed-Session");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
 }
@@ -58,6 +58,16 @@ function sendError(
   message: string
 ): void {
   sendJson(res, status, { code, message } satisfies ErrorResponse);
+}
+
+function getHeaderToken(req: IncomingMessage): string | undefined {
+  const val = req.headers["x-ohomed-session"];
+  return typeof val === "string" ? val : undefined;
+}
+
+async function withSessionToken(session: StoredScanSession) {
+  const localized = await localizeScanResponse(evaluateScan(session), session.locale);
+  return { ...localized, sessionToken: signSessionToken(session) };
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
@@ -134,8 +144,12 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           locale: parsed.data.locale,
           mode: "printed",
         });
-        const extracted = await sarvamClient.extractPackFields({ lines: doc.lines });
-        extractedPack = extracted.fields;
+        if (doc.extracted) {
+          extractedPack = doc.extracted;
+        } else {
+          const extracted = await sarvamClient.extractPackFields({ lines: doc.lines });
+          extractedPack = extracted.fields;
+        }
       }
 
       const scanId = randomUUID();
@@ -153,27 +167,27 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         revoked: false,
       };
       createSession(session);
-      const decision = await localizeScanResponse(evaluateScan(session), session.locale);
-      sendJson(res, 201, decision);
+      sendJson(res, 201, await withSessionToken(session));
       return;
     }
 
     const scanMatch = pathname.match(/^\/api\/scans\/([^/]+)$/);
     if (req.method === "GET" && scanMatch) {
-      const session = getSession(scanMatch[1]!);
+      const session = getSession(scanMatch[1]!, getHeaderToken(req));
       if (!session) {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;
       }
       const reqLocale = LocaleCodeSchema.safeParse(url.searchParams.get("locale"));
       const targetLocale = reqLocale.success ? reqLocale.data : session.locale;
-      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), targetLocale));
+      const localized = await localizeScanResponse(evaluateScan(session), targetLocale);
+      sendJson(res, 200, { ...localized, sessionToken: signSessionToken(session) });
       return;
     }
 
     const answerMatch = pathname.match(/^\/api\/scans\/([^/]+)\/answers$/);
     if (req.method === "POST" && answerMatch) {
-      const session = getSession(answerMatch[1]!);
+      const session = getSession(answerMatch[1]!, getHeaderToken(req));
       if (!session) {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;
@@ -195,13 +209,13 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         cantTell: parsed.data.cantTell,
       });
       session.revision += 1;
-      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), session.locale));
+      sendJson(res, 200, await withSessionToken(session));
       return;
     }
 
     const voiceMatch = pathname.match(/^\/api\/scans\/([^/]+)\/voice-answer$/);
     if (req.method === "POST" && voiceMatch) {
-      const session = getSession(voiceMatch[1]!);
+      const session = getSession(voiceMatch[1]!, getHeaderToken(req));
       if (!session) {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;
@@ -226,7 +240,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
 
     const rxMatch = pathname.match(/^\/api\/scans\/([^/]+)\/prescription$/);
     if (req.method === "POST" && rxMatch) {
-      const session = getSession(rxMatch[1]!);
+      const session = getSession(rxMatch[1]!, getHeaderToken(req));
       if (!session) {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;
@@ -268,13 +282,13 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           parsed.data.prescriptionSampleId ?? "rx-glucofict-verified";
       }
       session.revision += 1;
-      sendJson(res, 200, await localizeScanResponse(evaluateScan(session), session.locale));
+      sendJson(res, 200, await withSessionToken(session));
       return;
     }
 
     const playbackMatch = pathname.match(/^\/api\/results\/([^/]+)\/playback$/);
     if (req.method === "POST" && playbackMatch) {
-      const session = getSession(playbackMatch[1]!);
+      const session = getSession(playbackMatch[1]!, getHeaderToken(req));
       if (!session) {
         sendError(res, 404, "SESSION_NOT_FOUND", "Scan session not found or expired.");
         return;

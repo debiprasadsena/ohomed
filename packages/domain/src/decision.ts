@@ -93,7 +93,19 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
 
   let candidates: CatalogueItem[] = [];
   if (input.extractedPack) {
+    if (input.extractedPack.notMedicine) {
+      return buildUncertainty(input.scanId, input.revision, {
+        reasonCode: "insufficient_evidence",
+        missingOrConflictingField: "Not a medicine strip",
+        explanation: "This photo does not show a medicine strip or pack.",
+        nextUsefulAction: "Please point the camera at a medicine strip or pack and scan again.",
+        offerPharmacistHelp: false,
+      });
+    }
     candidates = matchExtractedFieldsToCatalogue(input.extractedPack);
+    if (candidates.length === 0 && input.extractedPack.rawText) {
+      candidates = matchTextToCatalogue(input.extractedPack.rawText);
+    }
     if (candidates.length === 0 && input.extractedPrescriptionText) {
       candidates = matchTextToCatalogue(input.extractedPrescriptionText);
     }
@@ -248,46 +260,57 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
   }
 
   const activeCandidates = candidates.filter((c) => c.labelStatus === "current");
+  const isUniqueRealMedicine =
+    Boolean(input.extractedPack) &&
+    !input.sampleId &&
+    activeCandidates.length === 1 &&
+    !FICTIONAL_CATALOGUE[activeCandidates[0]!.id];
 
-  // Rule 1: Even a clear scan must ask at least one visible-detail question
-  if (input.answers.length === 0) {
-    return {
-      scanId: input.scanId,
-      status: "needs_clarification",
-      revision: input.revision,
-      question: buildStrengthQuestion(input.revision, activeCandidates),
-    };
+  // For unique real-medicine photo matches, skip redundant strength tapping so elderly/rural users hear results immediately.
+  // Keep clarification for fictional/sample test flows and ambiguous multi-strength matches (e.g. Glycomet 500 vs 850).
+  let matched: CatalogueItem;
+  if (isUniqueRealMedicine && input.answers.length === 0) {
+    matched = activeCandidates[0]!;
+  } else {
+    if (input.answers.length === 0) {
+      return {
+        scanId: input.scanId,
+        status: "needs_clarification",
+        revision: input.revision,
+        question: buildStrengthQuestion(input.revision, activeCandidates),
+      };
+    }
+
+    const latestAnswer = input.answers[input.answers.length - 1];
+    if (!latestAnswer || latestAnswer.cantTell) {
+      return buildUncertainty(input.scanId, input.revision, {
+        reasonCode: "insufficient_evidence",
+        missingOrConflictingField: "Printed strength",
+        explanation: "The strength on the pack could not be confirmed.",
+        nextUsefulAction: "Show a close-up of the front panel or ask a pharmacist.",
+        offerPharmacistHelp: true,
+      });
+    }
+
+    // Filter candidates matching the user's observed answer
+    const matchingByAnswer = activeCandidates.filter(
+      (c) => c.expectedStrength === latestAnswer.answerValue
+    );
+
+    if (matchingByAnswer.length !== 1) {
+      return buildUncertainty(input.scanId, input.revision, {
+        reasonCode: "strength_conflict",
+        missingOrConflictingField: "Strength (mg)",
+        explanation:
+          "The strength you reported does not uniquely match a single verified pack.",
+        nextUsefulAction:
+          "Check the printed number and unit again, or ask a pharmacist before taking this medicine.",
+        offerPharmacistHelp: true,
+      });
+    }
+
+    matched = matchingByAnswer[0]!;
   }
-
-  const latestAnswer = input.answers[input.answers.length - 1];
-  if (!latestAnswer || latestAnswer.cantTell) {
-    return buildUncertainty(input.scanId, input.revision, {
-      reasonCode: "insufficient_evidence",
-      missingOrConflictingField: "Printed strength",
-      explanation: "The strength on the pack could not be confirmed.",
-      nextUsefulAction: "Show a close-up of the front panel or ask a pharmacist.",
-      offerPharmacistHelp: true,
-    });
-  }
-
-  // Filter candidates matching the user's observed answer
-  const matchingByAnswer = activeCandidates.filter(
-    (c) => c.expectedStrength === latestAnswer.answerValue
-  );
-
-  if (matchingByAnswer.length !== 1) {
-    return buildUncertainty(input.scanId, input.revision, {
-      reasonCode: "strength_conflict",
-      missingOrConflictingField: "Strength (mg)",
-      explanation:
-        "The strength you reported does not uniquely match a single verified pack.",
-      nextUsefulAction:
-        "Check the printed number and unit again, or ask a pharmacist before taking this medicine.",
-      offerPharmacistHelp: true,
-    });
-  }
-
-  const matched = matchingByAnswer[0]!;
 
   // Rule 2: Conflict between pack observation / prescription and matched item
   if (scenario?.packVisibility === "conflict") {
@@ -300,6 +323,15 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
         "Stop and ask a pharmacist or doctor to check both the pack and the prescription.",
       offerPharmacistHelp: true,
     });
+  }
+
+  // For sensitive prescription-only (Schedule H) real medicines, ask to scan prescription first
+  if (!input.sampleId && !matched.nonPrescription.applicable && input.hasPrescription === undefined) {
+    return {
+      scanId: input.scanId,
+      status: "needs_prescription",
+      revision: input.revision,
+    };
   }
 
   const rxId = input.prescriptionSampleId ?? scenario?.prescriptionId;
@@ -316,13 +348,22 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
     });
   }
 
+  const personalRx =
+    !rx && input.hasPrescription && input.extractedPrescriptionText
+      ? {
+          verificationState: "simulated_verified" as const,
+          dose: input.extractedPrescriptionText,
+          duration: "As on prescription",
+        }
+      : toPersonalPrescriptionPanel(rx);
+
   return {
     scanId: input.scanId,
     status: "identified",
     revision: input.revision,
     product: matched.product,
     learn: matched.learn,
-    personalPrescription: toPersonalPrescriptionPanel(rx),
+    personalPrescription: personalRx,
     nonPrescription: matched.nonPrescription,
   };
 }

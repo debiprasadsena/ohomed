@@ -51,45 +51,69 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
+const sessionTokens = new Map<string, string>();
+
+function sessionHeaders(scanId?: string): Record<string, string> {
+  if (!scanId) return {};
+  const token = sessionTokens.get(scanId);
+  return token ? { "X-OhoMed-Session": token } : {};
+}
+
+function captureSessionToken(scan: ScanStateResponse): ScanStateResponse {
+  if (scan.sessionToken) {
+    sessionTokens.set(scan.scanId, scan.sessionToken);
+  }
+  return scan;
+}
+
 export const apiClient = {
   getUiStrings(locale: LocaleCode): Promise<{ locale: LocaleCode; strings: Record<string, string> }> {
     return requestJson<{ locale: LocaleCode; strings: Record<string, string> }>(
       `/api/i18n/${encodeURIComponent(locale)}`
     );
   },
-  getScan(scanId: string, locale?: LocaleCode): Promise<ScanStateResponse> {
+  async getScan(scanId: string, locale?: LocaleCode): Promise<ScanStateResponse> {
     const q = locale ? `?locale=${encodeURIComponent(locale)}` : "";
-    return requestJson<ScanStateResponse>(`/api/scans/${encodeURIComponent(scanId)}${q}`);
+    const res = await requestJson<ScanStateResponse>(`/api/scans/${encodeURIComponent(scanId)}${q}`, {
+      headers: sessionHeaders(scanId),
+    });
+    return captureSessionToken(res);
   },
-  createScan(payload: CreateScanRequest): Promise<ScanStateResponse> {
-    return requestJson<ScanStateResponse>("/api/scans", {
+  async createScan(payload: CreateScanRequest): Promise<ScanStateResponse> {
+    const res = await requestJson<ScanStateResponse>("/api/scans", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    return captureSessionToken(res);
   },
-  submitAnswer(scanId: string, payload: SubmitAnswerRequest): Promise<ScanStateResponse> {
-    return requestJson<ScanStateResponse>(`/api/scans/${encodeURIComponent(scanId)}/answers`, {
+  async submitAnswer(scanId: string, payload: SubmitAnswerRequest): Promise<ScanStateResponse> {
+    const res = await requestJson<ScanStateResponse>(`/api/scans/${encodeURIComponent(scanId)}/answers`, {
       method: "POST",
+      headers: sessionHeaders(scanId),
       body: JSON.stringify(payload),
     });
+    return captureSessionToken(res);
   },
-  attachPrescription(
+  async attachPrescription(
     scanId: string,
     payload: AttachPrescriptionRequest
   ): Promise<ScanStateResponse> {
-    return requestJson<ScanStateResponse>(
+    const res = await requestJson<ScanStateResponse>(
       `/api/scans/${encodeURIComponent(scanId)}/prescription`,
       {
         method: "POST",
+        headers: sessionHeaders(scanId),
         body: JSON.stringify(payload),
       }
     );
+    return captureSessionToken(res);
   },
   transcribeVoice(scanId: string, payload: VoiceAnswerRequest): Promise<VoiceAnswerResponse> {
     return requestJson<VoiceAnswerResponse>(
       `/api/scans/${encodeURIComponent(scanId)}/voice-answer`,
       {
         method: "POST",
+        headers: sessionHeaders(scanId),
         body: JSON.stringify(payload),
       }
     );
@@ -99,11 +123,13 @@ export const apiClient = {
       `/api/results/${encodeURIComponent(scanId)}/playback`,
       {
         method: "POST",
+        headers: sessionHeaders(scanId),
         body: JSON.stringify(payload),
       }
     );
   },
   revokeSession(scanId: string): Promise<{ revoked: boolean }> {
+    sessionTokens.delete(scanId);
     return requestJson<{ revoked: boolean }>(`/api/sessions/${encodeURIComponent(scanId)}`, {
       method: "DELETE",
     });

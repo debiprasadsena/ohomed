@@ -5,9 +5,10 @@ import { LANGUAGE_CAPABILITIES, type LocaleCode } from "@ohomed/contracts";
 interface LanguagePillProps {
   locale: LocaleCode;
   onChange: (locale: LocaleCode) => void;
+  title?: string;
 }
 
-export function LanguagePill({ locale, onChange }: LanguagePillProps) {
+export function LanguagePill({ locale, onChange, title = "Choose language" }: LanguagePillProps) {
   const [open, setOpen] = useState(false);
   const current = LANGUAGE_CAPABILITIES[locale];
 
@@ -27,7 +28,7 @@ export function LanguagePill({ locale, onChange }: LanguagePillProps) {
         <div className="sheet-backdrop" onClick={() => setOpen(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-handle" />
-            <div className="sheet-title">Choose language</div>
+            <div className="sheet-title">{title}</div>
             {(Object.keys(LANGUAGE_CAPABILITIES) as LocaleCode[]).map((code) => {
               const cap = LANGUAGE_CAPABILITIES[code];
               const selected = code === locale;

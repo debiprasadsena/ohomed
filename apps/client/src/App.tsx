@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, AudioLines, Camera, Mic, RotateCcw, ScanLine, Square, Upload, X } from "lucide-react";
-import type { LocaleCode, ScanStateResponse } from "@ohomed/contracts";
+import { UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { AnimatedSymbol } from "./components/AnimatedSymbol";
 import { LanguagePill } from "./components/LanguagePill";
 import { LanguageWheelPicker } from "./components/LanguageWheelPicker";
-import { apiClient } from "./lib/api";
+import { apiClient, type ExtendedPlaybackResponse } from "./lib/api";
 import { cameraController, mediaPlayer, pickImageFile, voiceRecorder } from "./lib/media";
 
 const DEFAULT_STRINGS = {
@@ -46,6 +46,7 @@ const DEFAULT_STRINGS = {
   source: "Source",
   listen: "Listen",
   stopSpeaking: "Stop",
+  closeBtn: "Close",
   findPharmacist: "Find nearby pharmacist or doctor",
   generalInfoFooter: "General information, not a prescription.",
   sampleClearOtc: "Clear strip (FictiRelief 500)",
@@ -55,7 +56,7 @@ const DEFAULT_STRINGS = {
 };
 
 const SAVED_LOCALE_KEY = "ohomed_locale";
-const UI_CACHE_PREFIX = "ohomed_i18n_v4_";
+const UI_CACHE_PREFIX = "ohomed_i18n_v5_";
 const VALID_LOCALES: LocaleCode[] = [
   "en",
   "hi",
@@ -83,6 +84,12 @@ function getSavedLocale(): LocaleCode | null {
 function readCachedUi(loc: LocaleCode): Record<string, string> {
   const mem = uiMemoryCache.get(loc);
   if (mem) return mem;
+  const bundled = UI_TRANSLATIONS[loc];
+  if (bundled) {
+    const merged = { ...DEFAULT_STRINGS, ...bundled };
+    uiMemoryCache.set(loc, merged);
+    return merged;
+  }
   try {
     const raw = localStorage.getItem(`${UI_CACHE_PREFIX}${loc}`);
     if (raw) {
@@ -98,11 +105,14 @@ function readCachedUi(loc: LocaleCode): Record<string, string> {
 
 function writeCachedUi(loc: LocaleCode, strings: Record<string, string>) {
   const merged = { ...DEFAULT_STRINGS, ...strings };
-  uiMemoryCache.set(loc, merged);
-  try {
-    localStorage.setItem(`${UI_CACHE_PREFIX}${loc}`, JSON.stringify(merged));
-  } catch {
-    // ignore storage errors
+  const isActuallyTranslated = loc === "en" || merged.homeHeadline !== DEFAULT_STRINGS.homeHeadline;
+  if (isActuallyTranslated) {
+    uiMemoryCache.set(loc, merged);
+    try {
+      localStorage.setItem(`${UI_CACHE_PREFIX}${loc}`, JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
   }
   return merged;
 }
@@ -125,9 +135,13 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [packReady, setPackReady] = useState(false);
+  const [cameraTarget, setCameraTarget] = useState<"pack" | "prescription">("pack");
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const handleCaptureRef = useRef<() => Promise<void>>(async () => {});
+  const activeLocaleRef = useRef<LocaleCode>(savedOnBoot.current ?? "en");
+  const localeTimerRef = useRef<number | null>(null);
+  const playbackCacheRef = useRef<Map<string, ExtendedPlaybackResponse>>(new Map());
 
   const t = (key: keyof typeof DEFAULT_STRINGS) => ui[key] ?? DEFAULT_STRINGS[key];
 
@@ -135,10 +149,14 @@ export function App() {
     try {
       const res = await apiClient.getUiStrings(next);
       const merged = writeCachedUi(next, res.strings);
-      setUi(merged);
-      if (currentScanId) {
+      if (activeLocaleRef.current === next) {
+        setUi(merged);
+      }
+      if (currentScanId && activeLocaleRef.current === next) {
         const localizedScan = await apiClient.getScan(currentScanId, next);
-        setActiveScan(localizedScan);
+        if (activeLocaleRef.current === next) {
+          setActiveScan(localizedScan);
+        }
       }
     } catch {
       // Keep cached/current strings if offline
@@ -148,6 +166,7 @@ export function App() {
   const setLocale = (next: LocaleCode) => {
     mediaPlayer.stop();
     setIsSpeaking(false);
+    activeLocaleRef.current = next;
     setLocaleState(next);
     setUi(readCachedUi(next));
     if (phase !== "onboarding") {
@@ -157,7 +176,14 @@ export function App() {
         // ignore storage errors
       }
     }
-    void loadLocaleFromServer(next, activeScan?.scanId);
+    if (localeTimerRef.current !== null) {
+      window.clearTimeout(localeTimerRef.current);
+    }
+    if (activeScan?.scanId) {
+      localeTimerRef.current = window.setTimeout(() => {
+        void loadLocaleFromServer(next, activeScan.scanId);
+      }, 180);
+    }
   };
 
   const completeOnboarding = () => {
@@ -176,7 +202,7 @@ export function App() {
     }
     const timer = setTimeout(() => {
       setPhase(saved ? "home" : "onboarding");
-    }, saved ? 650 : 1400);
+    }, saved ? 2500 : 2650);
     return () => clearTimeout(timer);
   }, []);
 
@@ -236,10 +262,26 @@ export function App() {
       const pixels = ctx.getImageData(0, 0, probe.width, probe.height).data;
       const total = probe.width * probe.height;
       const luma = new Uint8Array(total);
+      let skinPixels = 0;
       for (let i = 0; i < total; i++) {
         const p = i * 4;
-        luma[i] = (pixels[p]! * 3 + pixels[p + 1]! * 6 + pixels[p + 2]!) / 10;
+        const r = pixels[p]!;
+        const g = pixels[p + 1]!;
+        const b = pixels[p + 2]!;
+        luma[i] = (r * 3 + g * 6 + b) / 10;
+        if (
+          r > 95 &&
+          g > 40 &&
+          b > 20 &&
+          r > g &&
+          r > b &&
+          Math.abs(r - g) > 15 &&
+          Math.max(r, g, b) - Math.min(r, g, b) > 15
+        ) {
+          skinPixels += 1;
+        }
       }
+      const skinRatio = skinPixels / total;
 
       // Edge/detail score across rows & cols
       let edgeSum = 0;
@@ -263,8 +305,8 @@ export function App() {
       }
       prevLuma = luma;
 
-      const hasDetail = avgEdge > 9;
-      const isSteady = avgDiff < 14;
+      const hasDetail = avgEdge > 14 && (cameraTarget !== "pack" || skinRatio < 0.32);
+      const isSteady = avgDiff < 12;
       if (hasDetail && isSteady) {
         steadyCount += 1;
         setPackReady(true);
@@ -317,9 +359,37 @@ export function App() {
     }
   };
 
+  const submitPrescriptionDataUrl = async (dataUrl: string) => {
+    if (!activeScan) return;
+    setBusy(true);
+    setError(null);
+    setCameraError(null);
+    cameraController.stop();
+    try {
+      const updated = await apiClient.attachPrescription(activeScan.scanId, {
+        revision: activeScan.revision,
+        prescriptionDataUrl: dataUrl,
+      });
+      setCameraTarget("pack");
+      setActiveScan(updated);
+      setPhase("scan");
+      void playScanAudio(updated);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not read prescription.";
+      if (phase === "camera") setCameraError(msg);
+      else setError(msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUpload = async () => {
     const picked = await pickImageFile();
     if (!picked) return;
+    if (cameraTarget === "prescription" && activeScan) {
+      await submitPrescriptionDataUrl(picked.dataUrl);
+      return;
+    }
     await startScan({
       source: "upload",
       imageUri: picked.previewUrl,
@@ -332,6 +402,10 @@ export function App() {
     const frame = cameraController.capture(videoRef.current);
     if (!frame) {
       setCameraError("Hold steady or upload a photo instead.");
+      return;
+    }
+    if (cameraTarget === "prescription" && activeScan) {
+      await submitPrescriptionDataUrl(frame.dataUrl);
       return;
     }
     await startScan({
@@ -355,13 +429,20 @@ export function App() {
           ? "personal_prescription"
           : "product";
     try {
-      const res = await apiClient.requestPlayback(scan.scanId, {
-        scanId: scan.scanId,
-        locale,
-        speed,
-        section,
-        confirmedPrivatePlayback: section === "personal_prescription",
-      });
+      const cacheKey = `${scan.scanId}::${scan.revision}::${locale}::${speed}::${section}`;
+      let res = playbackCacheRef.current.get(cacheKey);
+      if (!res) {
+        res = await apiClient.requestPlayback(scan.scanId, {
+          scanId: scan.scanId,
+          locale,
+          speed,
+          section,
+          confirmedPrivatePlayback: section === "personal_prescription",
+        });
+        if (res.allowed && res.textToSpeak) {
+          playbackCacheRef.current.set(cacheKey, res);
+        }
+      }
       if (!res.allowed || !res.textToSpeak) {
         return;
       }
@@ -406,20 +487,7 @@ export function App() {
     if (!activeScan) return;
     const picked = await pickImageFile();
     if (!picked) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await apiClient.attachPrescription(activeScan.scanId, {
-        revision: activeScan.revision,
-        prescriptionDataUrl: picked.dataUrl,
-      });
-      setActiveScan(updated);
-      void playScanAudio(updated);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read prescription.");
-    } finally {
-      setBusy(false);
-    }
+    await submitPrescriptionDataUrl(picked.dataUrl);
   };
 
   const handleDeclinePrescription = async () => {
@@ -510,6 +578,8 @@ export function App() {
     }
     setActiveScan(null);
     setPreviewImageUri(null);
+    playbackCacheRef.current.clear();
+    setCameraTarget("pack");
     setError(null);
     setPhase("home");
   };
@@ -568,19 +638,17 @@ export function App() {
         <div className="camera-overlay">
           <div className="top-bar">
             <span className="wordmark wordmark--light">OhoMed</span>
-            <LanguagePill locale={locale} onChange={setLocale} />
+            <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
           </div>
 
-          <div className="center-col">
-            <div className={`focus-zone ${packReady ? "focus-zone--ready" : ""}`}>
-              {!cameraError ? <div className="scan-beam" /> : null}
-            </div>
-            <p style={{ color: "#ffffff", fontSize: 15, fontWeight: 600 }}>
-              {cameraError ?? (packReady ? t("packSteadyHint") : t("alignPackHint"))}
-            </p>
-          </div>
+          <div className="camera-bottom-wrap">
+            {cameraError || busy ? (
+              <p style={{ color: "#ffffff", fontSize: 15, fontWeight: 600, textAlign: "center" }}>
+                {cameraError ?? t("packSteadyHint")}
+              </p>
+            ) : null}
 
-          <div className="bottom-bar">
+            <div className="bottom-bar bottom-bar--trio">
             <button
               type="button"
               className="btn-circle"
@@ -594,18 +662,16 @@ export function App() {
               <button
                 type="button"
                 className="btn-primary"
-                style={{ width: "auto", minWidth: 184 }}
                 disabled={busy}
                 onClick={handleCapture}
               >
                 <Camera size={19} strokeWidth={2.2} />
-                <span>{t("capturePack")}</span>
+                <span>{busy ? t("packSteadyHint") : t("capturePack")}</span>
               </button>
             ) : (
               <button
                 type="button"
                 className="btn-primary"
-                style={{ width: "auto", minWidth: 184 }}
                 disabled={busy}
                 onClick={handleUpload}
               >
@@ -624,6 +690,7 @@ export function App() {
               <Upload size={20} strokeWidth={2.2} />
             </button>
           </div>
+          </div>
         </div>
       </div>
     );
@@ -635,10 +702,10 @@ export function App() {
         <div className="page-shell">
           <div className="top-bar">
             <span className="wordmark">OhoMed</span>
-            <LanguagePill locale={locale} onChange={setLocale} />
+            <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
           </div>
 
-          <div className="center-col">
+          <div className="center-col scan-hero">
             <button
               type="button"
               className="speaking-orb-wrap"
@@ -663,16 +730,20 @@ export function App() {
                 <>
                   <span className="user-speaking-ring" />
                   <span className="user-speaking-ring user-speaking-ring--delay" />
+                  <span className="user-speaking-ring user-speaking-ring--outer" />
                 </>
               ) : isSpeaking ? (
                 <>
                   <span className="speaking-ring" />
                   <span className="speaking-ring speaking-ring--delay" />
+                  <span className="speaking-ring speaking-ring--outer" />
                 </>
-              ) : null}
+              ) : (
+                <span className="speaking-ambient-idle" />
+              )}
               <div
                 className={`orb-inner ${isRecording ? "orb-inner--recording" : isSpeaking ? "orb-inner--active" : ""}`}
-                style={{ width: 112, height: 112, position: "relative", zIndex: 1 }}
+                style={{ width: 128, height: 128, borderRadius: 64, position: "relative", zIndex: 1 }}
               >
                 {isRecording ? (
                   <div className="dotted-wave" aria-label={t("youSpeaking")}>
@@ -696,9 +767,9 @@ export function App() {
                   </div>
                 ) : activeScan.status === "needs_clarification" &&
                   activeScan.question?.inputModes.includes("voice") ? (
-                  <Mic size={36} color="var(--primary)" strokeWidth={2} />
+                  <Mic size={40} color="var(--primary)" strokeWidth={2} />
                 ) : (
-                  <AudioLines size={40} color="var(--text-primary)" strokeWidth={2} />
+                  <AudioLines size={44} color="var(--text-primary)" strokeWidth={2} />
                 )}
               </div>
             </button>
@@ -715,7 +786,24 @@ export function App() {
                         ? t("checkPharmacist")
                         : t("verifiedResult")}
             </span>
-            <h1 className="headline" style={{ fontSize: 26 }}>
+
+            {previewImageUri && activeScan.status !== "identified" ? (
+              <img
+                src={previewImageUri}
+                alt="Pack preview"
+                style={{
+                  width: "100%",
+                  maxWidth: 260,
+                  height: 108,
+                  objectFit: "contain",
+                  borderRadius: 16,
+                  background: "var(--surface-muted)",
+                  padding: 4,
+                }}
+              />
+            ) : null}
+
+            <h1 className="headline" style={{ fontSize: 28 }}>
               {activeScan.status === "needs_prescription"
                 ? t("partialStripTitle")
                 : activeScan.status === "needs_clarification"
@@ -724,143 +812,163 @@ export function App() {
                     ? t("cannotConfirm")
                     : t("hereIsWhatIFound")}
             </h1>
-          </div>
 
-          {previewImageUri ? (
-            <img
-              src={previewImageUri}
-              alt="Pack preview"
-              style={{
-                width: "100%",
-                height: 110,
-                objectFit: "contain",
-                borderRadius: 14,
-                background: "var(--surface-muted)",
-              }}
-            />
-          ) : null}
+            {activeScan.status === "unresolved" && activeScan.uncertainty ? (
+              <div style={{ marginTop: 6, width: "100%", display: "flex", justifyContent: "center" }}>
+                {activeScan.uncertainty.offerPharmacistHelp ? (
+                  <a
+                    href="https://www.google.com/maps/search/pharmacy+near+me"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-amber-link"
+                    style={{ textDecoration: "none" }}
+                  >
+                    {t("findPharmacist")}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-soft"
+                    style={{ maxWidth: 200 }}
+                    onClick={() => {
+                      mediaPlayer.stop();
+                      setIsSpeaking(false);
+                      setCameraTarget("pack");
+                      setPhase("camera");
+                    }}
+                  >
+                    <ScanLine size={19} strokeWidth={2.2} />
+                    <span>{t("scanMedicine")}</span>
+                  </button>
+                )}
+              </div>
+            ) : null}
 
-          {activeScan.status === "needs_prescription" ? (
-            <div className="card">
-              <p style={{ fontSize: 16, lineHeight: 1.45 }}>{t("partialStripBody")}</p>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={handleUploadPrescription}
-              >
-                <Upload size={19} strokeWidth={2.2} />
-                <span>{t("uploadPrescription")}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-soft"
-                disabled={busy}
-                onClick={handleDeclinePrescription}
-              >
-                <Mic size={18} strokeWidth={2.2} />
-                <span>{t("noPrescriptionSpeak")}</span>
-              </button>
-            </div>
-          ) : null}
-
-          {activeScan.status === "needs_clarification" && activeScan.question ? (
-            <div className="card">
-              <p style={{ fontSize: 16, lineHeight: 1.4 }}>{activeScan.question.prompt}</p>
-              {voiceTranscript ? (
-                <p style={{ fontSize: 13, color: "var(--text-secondary)", textAlign: "center" }}>
-                  {t("youSaid")}: "{voiceTranscript}"
-                </p>
-              ) : null}
-              {activeScan.question.options.map((opt) => (
+            {activeScan.status === "needs_prescription" ? (
+              <div className="center-col" style={{ gap: 8, marginTop: 6, width: "100%" }}>
                 <button
-                  key={opt.id}
                   type="button"
                   className="btn-soft"
+                  style={{ maxWidth: 260 }}
                   disabled={busy}
-                  onClick={() => submitAnswer(opt.value, false)}
+                  onClick={() => {
+                    mediaPlayer.stop();
+                    setIsSpeaking(false);
+                    setCameraTarget("prescription");
+                    setPhase("camera");
+                  }}
                 >
-                  {opt.label}
+                  <ScanLine size={19} strokeWidth={2.2} />
+                  <span>{t("scanMedicine")} · {t("uploadPrescription")}</span>
                 </button>
-              ))}
-              {activeScan.question.allowCantTell ? (
                 <button
                   type="button"
                   className="btn-amber-link"
                   disabled={busy}
-                  onClick={() => submitAnswer("cant_tell", true)}
+                  onClick={handleUploadPrescription}
                 >
-                  {t("cantTell")}
+                  {t("uploadPhoto")}
                 </button>
-              ) : null}
-            </div>
-          ) : null}
+              </div>
+            ) : null}
 
-          {activeScan.status === "unresolved" && activeScan.uncertainty ? (
-            <div className="card">
-              <h2 style={{ fontSize: 19, fontWeight: 800 }}>
-                {activeScan.uncertainty.missingOrConflictingField}
-              </h2>
-              <p style={{ fontSize: 15, lineHeight: 1.45 }}>{activeScan.uncertainty.explanation}</p>
-              <div className="divider" />
-              <p style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-                {activeScan.uncertainty.nextUsefulAction}
-              </p>
-              {activeScan.uncertainty.offerPharmacistHelp ? (
-                <a
-                  href="https://www.google.com/maps/search/pharmacy+near+me"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-amber-link"
-                  style={{ textDecoration: "none" }}
-                >
-                  {t("findPharmacist")}
-                </a>
-              ) : null}
-            </div>
-          ) : null}
+            {activeScan.status === "needs_clarification" && activeScan.question ? (
+              <div className="center-col" style={{ gap: 8, marginTop: 6, width: "100%" }}>
+                {voiceTranscript ? (
+                  <p style={{ fontSize: 13, color: "var(--text-secondary)", textAlign: "center" }}>
+                    {t("youSaid")}: "{voiceTranscript}"
+                  </p>
+                ) : null}
+                {activeScan.question.options.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="btn-soft"
+                    style={{ maxWidth: 320 }}
+                    disabled={busy}
+                    onClick={() => submitAnswer(opt.value, false)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                {activeScan.question.allowCantTell ? (
+                  <button
+                    type="button"
+                    className="btn-amber-link"
+                    disabled={busy}
+                    onClick={() => submitAnswer("cant_tell", true)}
+                  >
+                    {t("cantTell")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           {activeScan.status === "identified" && activeScan.product ? (
-            <div className="card">
-              <h2 style={{ fontSize: 19, fontWeight: 800 }}>{activeScan.product.brandName}</h2>
-              <div className="kv-row">
-                <span className="kv-key">{t("ingredient")}</span>
-                <span className="kv-val">
-                  {activeScan.product.genericIngredients
-                    .map((i) => `${i.name} ${i.strength}`)
-                    .join(", ")}
-                </span>
-              </div>
-              {activeScan.nonPrescription?.applicable ? (
-                <>
-                  <div className="kv-row">
-                    <span className="kv-key">{t("directions")}</span>
-                    <span className="kv-val">{activeScan.nonPrescription.directions}</span>
-                  </div>
-                  <div className="kv-row">
-                    <span className="kv-key">{t("limit")}</span>
-                    <span className="kv-val">{activeScan.nonPrescription.durationLimit}</span>
-                  </div>
-                </>
-              ) : (
-                <div className="kv-row">
-                  <span className="kv-key">{t("directions")}</span>
-                  <span className="kv-val">{t("rxDirectionsValue")}</span>
+            <div className={`card med-card ${isSpeaking ? "med-card--speaking" : ""}`}>
+              <div className="med-card__header">
+                <div>
+                  <h2 className="med-card__title">{activeScan.product.brandName}</h2>
+                  {activeScan.learn?.commonUses?.[0] ? (
+                    <p className="med-card__use">{activeScan.learn.commonUses[0]}</p>
+                  ) : null}
                 </div>
-              )}
-              <div className="kv-row">
-                <span className="kv-key">{t("source")}</span>
-                <span className="kv-val">
-                  {activeScan.learn?.sourceReference ?? activeScan.product.sourceRevision}
-                </span>
+                <span className="med-card__badge">{activeScan.product.formulation}</span>
               </div>
+
+              <div className="divider" />
+
+              <div className="med-card__rows">
+                <div className="med-row">
+                  <span className="med-row__key">{t("ingredient")}</span>
+                  <span className="med-row__val">
+                    {activeScan.product.genericIngredients
+                      .map((i) => `${i.name} ${i.strength}`)
+                      .join(", ")}
+                  </span>
+                </div>
+
+                {activeScan.personalPrescription?.verificationState === "simulated_verified" &&
+                activeScan.personalPrescription.dose ? (
+                  <div className="med-row">
+                    <span className="med-row__key">{t("directions")}</span>
+                    <span className="med-row__val">{activeScan.personalPrescription.dose}</span>
+                  </div>
+                ) : activeScan.nonPrescription?.applicable ? (
+                  <>
+                    <div className="med-row">
+                      <span className="med-row__key">{t("directions")}</span>
+                      <span className="med-row__val">{activeScan.nonPrescription.directions}</span>
+                    </div>
+                    {activeScan.nonPrescription.durationLimit ? (
+                      <div className="med-row">
+                        <span className="med-row__key">{t("limit")}</span>
+                        <span className="med-row__val">
+                          {activeScan.nonPrescription.durationLimit}
+                        </span>
+                      </div>
+                    ) : null}
+                  </>
+                ) : (
+                  <div className="med-row">
+                    <span className="med-row__key">{t("directions")}</span>
+                    <span className="med-row__val">{t("rxDirectionsValue")}</span>
+                  </div>
+                )}
+
+                <div className="med-row">
+                  <span className="med-row__key">{t("source")}</span>
+                  <span className="med-row__val med-row__val--muted">
+                    {activeScan.learn?.sourceReference ?? activeScan.product.sourceRevision}
+                  </span>
+                </div>
+              </div>
+
               {activeScan.learn?.precautions?.[0] ? (
-                <>
-                  <div className="divider" />
-                  <p style={{ fontSize: 14, color: "var(--text-secondary)" }}>
-                    {activeScan.learn.precautions[0]}
-                  </p>
-                </>
+                <div className="med-card__note">
+                  {activeScan.learn.precautions[0]}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -871,59 +979,74 @@ export function App() {
             </p>
           ) : null}
 
-          <div className="bottom-bar">
-            <button
-              type="button"
-              className="btn-circle"
-              onClick={restartToHome}
-              aria-label="Close and start over"
-            >
-              <X size={20} strokeWidth={2.2} />
-            </button>
-            {activeScan.status === "needs_clarification" &&
-            activeScan.question?.inputModes.includes("voice") ? (
+          {activeScan.status === "needs_clarification" &&
+          activeScan.question?.inputModes.includes("voice") ? (
+            <div className="bottom-bar bottom-bar--split">
+              <button
+                type="button"
+                className="btn-neutral"
+                onClick={restartToHome}
+              >
+                <X size={18} strokeWidth={2.2} />
+                <span>{t("closeBtn")}</span>
+              </button>
               <button
                 type="button"
                 className="btn-primary"
-                style={{ width: "auto", minWidth: 204 }}
                 disabled={busy}
                 onClick={toggleVoiceAnswer}
               >
                 {isRecording ? <Square size={18} strokeWidth={2.2} /> : <Mic size={19} strokeWidth={2.2} />}
                 <span>{isRecording ? t("stopAndSendVoice") : t("tapToSpeak")}</span>
               </button>
-            ) : activeScan.status === "needs_prescription" ? (
+            </div>
+          ) : activeScan.status === "needs_prescription" ? (
+            <div className="bottom-bar bottom-bar--split">
+              <button
+                type="button"
+                className="btn-neutral"
+                onClick={restartToHome}
+              >
+                <X size={18} strokeWidth={2.2} />
+                <span>{t("closeBtn")}</span>
+              </button>
               <button
                 type="button"
                 className="btn-primary"
-                style={{ width: "auto", minWidth: 204 }}
                 disabled={busy}
                 onClick={handleDeclinePrescription}
               >
                 <Mic size={19} strokeWidth={2.2} />
                 <span>{t("noPrescriptionSpeak")}</span>
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  style={{ width: "auto", minWidth: 184 }}
-                  onClick={() => toggleSpeak("normal")}
-                >
-                  {isSpeaking ? t("stopSpeaking") : t("listen")}
-                </button>
-                <button
-                  type="button"
-                  className="btn-circle"
-                  onClick={() => toggleSpeak("slower")}
-                  aria-label="Listen slower"
-                >
-                  <RotateCcw size={19} strokeWidth={2.2} />
-                </button>
-              </>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="bottom-bar bottom-bar--trio">
+              <button
+                type="button"
+                className="btn-circle"
+                onClick={restartToHome}
+                aria-label="Close and start over"
+              >
+                <X size={20} strokeWidth={2.2} />
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => toggleSpeak("normal")}
+              >
+                {isSpeaking ? t("stopSpeaking") : t("listen")}
+              </button>
+              <button
+                type="button"
+                className="btn-circle"
+                onClick={() => toggleSpeak("slower")}
+                aria-label="Listen slower"
+              >
+                <RotateCcw size={19} strokeWidth={2.2} />
+              </button>
+            </div>
+          )}
 
           <p className="footer-note">{t("generalInfoFooter")}</p>
         </div>
@@ -936,7 +1059,7 @@ export function App() {
       <div className="page-shell">
         <div className="top-bar">
           <span className="wordmark">OhoMed</span>
-          <LanguagePill locale={locale} onChange={setLocale} />
+          <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
         </div>
 
         <div className="center-col">
