@@ -203,9 +203,25 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
 
+      let normalizedAnswer = parsed.data.answerValue;
+      if (
+        !parsed.data.cantTell &&
+        session.locale !== "en" &&
+        /[^\x00-\x7F]/.test(normalizedAnswer)
+      ) {
+        const translated = await sarvamClient.translateText({
+          text: normalizedAnswer,
+          sourceLocale: session.locale,
+          targetLocale: "en",
+        });
+        if (translated.translatedText.trim()) {
+          normalizedAnswer = `${normalizedAnswer} ${translated.translatedText}`;
+        }
+      }
+
       session.answers.push({
         questionId: parsed.data.questionId,
-        answerValue: parsed.data.answerValue,
+        answerValue: normalizedAnswer,
         cantTell: parsed.data.cantTell,
       });
       session.revision += 1;

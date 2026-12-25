@@ -13,6 +13,7 @@ import {
   FICTIONAL_SAMPLES,
   matchExtractedFieldsToCatalogue,
   matchTextToCatalogue,
+  rankCandidatesByFragmentsAndClues,
   toPersonalPrescriptionPanel,
   type CatalogueItem,
   type ExtractedPackFields,
@@ -102,12 +103,70 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
         offerPharmacistHelp: false,
       });
     }
+    if (input.extractedPack.isPrescription) {
+      const rxSummary =
+        input.extractedPack.prescriptionSummary?.trim() ||
+        input.extractedPack.rawText?.trim() ||
+        "Prescription details read from photo.";
+      const rxMatches = matchTextToCatalogue(rxSummary);
+      const firstMatch = rxMatches[0];
+      if (firstMatch) {
+        return {
+          scanId: input.scanId,
+          status: "identified",
+          revision: input.revision,
+          product: firstMatch.product,
+          learn: firstMatch.learn,
+          personalPrescription: {
+            verificationState: "simulated_verified",
+            dose: rxSummary,
+            duration: "As on prescription",
+          },
+          nonPrescription: firstMatch.nonPrescription,
+        };
+      }
+      return {
+        scanId: input.scanId,
+        status: "identified",
+        revision: input.revision,
+        product: {
+          productId: "scanned-prescription",
+          brandName: "Prescription",
+          genericIngredients: [{ name: rxSummary, strength: "" }],
+          formulation: "Rx",
+          releaseType: "Prescription",
+          manufacturer: "Scanned from prescription",
+          packPhotoAlt: "Scanned prescription",
+          sourceRevision: "rx-scan",
+        },
+        learn: {
+          commonUses: [],
+          precautions: ["Follow the exact dose and timing written by your doctor."],
+          sideEffects: [],
+          sourceReference: "Scanned Prescription",
+          revision: "rx-scan",
+        },
+        personalPrescription: {
+          verificationState: "simulated_verified",
+          dose: rxSummary,
+          duration: "As on prescription",
+        },
+        nonPrescription: { applicable: false },
+      };
+    }
     candidates = matchExtractedFieldsToCatalogue(input.extractedPack);
     if (candidates.length === 0 && input.extractedPack.rawText) {
       candidates = matchTextToCatalogue(input.extractedPack.rawText);
     }
     if (candidates.length === 0 && input.extractedPrescriptionText) {
-      candidates = matchTextToCatalogue(input.extractedPrescriptionText);
+      const rxRanked = rankCandidatesByFragmentsAndClues({
+        fragments: input.extractedPack.partialFragments,
+        strength: input.extractedPack.strength,
+        queryText: `${input.extractedPack.rawText ?? ""} ${input.extractedPrescriptionText}`,
+      });
+      if (rxRanked.length > 0) {
+        candidates = rxRanked.slice(0, 3).map((r) => r.item);
+      }
     }
     if (candidates.length === 0) {
       if (input.extractedPack.frontSideOnly && input.answers.length === 0) {
@@ -132,8 +191,8 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
           },
         };
       }
-      // Partial strip / 2-3 loose tablets without readable brand label:
-      // 1) Ask to upload prescription first
+      // Partial strip / half-words / 2-3 loose tablets without readable full brand label:
+      // 1) Ask to upload/scan prescription first
       if (input.hasPrescription === undefined) {
         return {
           scanId: input.scanId,
@@ -141,7 +200,7 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
           revision: input.revision,
         };
       }
-      // 2) If prescription was declined, ask spoken/touch clarifying questions
+      // 2) If prescription was declined, ask spoken/touch clarifying questions & combine with half-words
       if (input.hasPrescription === false) {
         const latestAnswer = input.answers[input.answers.length - 1];
         if (!latestAnswer) {
@@ -153,7 +212,7 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
               id: "q-partial-medicine-clue",
               field: "pack_side",
               prompt:
-                "Only a few tablets are visible. Speak or choose what this medicine was given for or its name.",
+                "Only part of the strip is visible. Speak or choose what this medicine was given for or its name.",
               inputModes: ["voice", "touch"],
               options: [
                 {
@@ -189,20 +248,27 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
           });
         }
 
-        const spokenCandidates = matchTextToCatalogue(latestAnswer.answerValue);
-        if (spokenCandidates.length === 1) {
-          const only = spokenCandidates[0]!;
+        const ranked = rankCandidatesByFragmentsAndClues({
+          fragments: input.extractedPack.partialFragments,
+          strength: input.extractedPack.strength,
+          queryText: `${input.extractedPack.rawText ?? ""} ${latestAnswer.answerValue}`,
+        });
+        const top = ranked[0];
+        const second = ranked[1];
+        if (top && (!second || top.score >= second.score + 2 || ranked.length === 1)) {
           return {
             scanId: input.scanId,
             status: "identified",
             revision: input.revision,
-            product: only.product,
-            learn: only.learn,
+            product: top.item.product,
+            learn: top.item.learn,
             personalPrescription: toPersonalPrescriptionPanel(undefined),
-            nonPrescription: only.nonPrescription,
+            nonPrescription: top.item.nonPrescription,
           };
         }
-        if (spokenCandidates.length > 1) {
+        if (ranked.length > 1) {
+          const topScore = ranked[0]!.score;
+          const close = ranked.filter((r) => r.score >= topScore - 2).slice(0, 4);
           return {
             scanId: input.scanId,
             status: "needs_clarification",
@@ -212,10 +278,10 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
               field: "strength",
               prompt: "Which of these matches the tablets you have? You can also speak the exact name.",
               inputModes: ["voice", "touch"],
-              options: spokenCandidates.slice(0, 4).map((item) => ({
-                id: `opt-cand-${item.id}`,
-                label: `${item.product.brandName} (${item.expectedStrength})`,
-                value: `${item.product.brandName} ${item.expectedStrength}`,
+              options: close.map((r) => ({
+                id: `opt-cand-${r.item.id}`,
+                label: `${r.item.product.brandName} (${r.item.expectedStrength})`,
+                value: `${r.item.product.brandName} ${r.item.expectedStrength}`,
               })),
               allowCantTell: true,
               revision: input.revision,

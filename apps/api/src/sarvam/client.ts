@@ -119,7 +119,7 @@ export const sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: "Carefully inspect the entire image for any medicine strip, blister pack, box, bottle, sachet, or tablet—even if it is small, angled, held in a hand, or not close to the camera. Read every visible brand word, strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient printed on it, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without a readable name or strength. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine, blister pack, pill, or pharmacy item anywhere in the photo. Do not guess anything not printed.",
+                  text: "Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"partialFragments\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.",
                 },
                 {
                   type: "image_url",
@@ -151,8 +151,11 @@ export const sarvamClient = {
         strength?: string | null;
         formulation?: string | null;
         ingredients?: unknown;
+        partialFragments?: unknown;
         frontSideOnly?: boolean;
         notMedicine?: boolean;
+        isPrescription?: boolean;
+        prescriptionSummary?: string | null;
       };
       if (Array.isArray(parsed.lines)) {
         rawLines = parsed.lines.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
@@ -161,6 +164,9 @@ export const sarvamClient = {
         Boolean(parsed.notMedicine) || rawLines.some((l) => /NOT_MEDICINE/i.test(l));
       const isFrontOnly =
         Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l));
+      const partialFragments = Array.isArray(parsed.partialFragments)
+        ? parsed.partialFragments.filter((x): x is string => typeof x === "string" && x.trim().length >= 2)
+        : undefined;
       extracted = {
         brandName: parsed.brandName ?? undefined,
         strength: parsed.strength ?? undefined,
@@ -168,10 +174,13 @@ export const sarvamClient = {
         ingredients: Array.isArray(parsed.ingredients)
           ? parsed.ingredients.filter((x): x is string => typeof x === "string")
           : undefined,
+        partialFragments,
         evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
         rawText: rawLines.join(" "),
         frontSideOnly: isFrontOnly,
         notMedicine: isNotMed,
+        isPrescription: Boolean(parsed.isPrescription),
+        prescriptionSummary: parsed.prescriptionSummary ?? undefined,
       };
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -308,7 +317,7 @@ export const sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: "Read the prescribed medicine names, strengths, and dosage directions from this prescription image. Return plain text only.",
+                  text: "Carefully read this handwritten or printed medical prescription. Transcribe every medicine name (even partial cursive), strength (mg/mcg/ml), and doctor shorthand (Tab., Cap., OD, BD, TDS, SOS, HS, 1-0-1, BF, AF, duration). Expand shorthand clearly into plain text (e.g. 'Tab. Zerodol-P 1-0-1 after food for 5 days -> Zerodol-P 100 mg/325 mg, 1 tablet twice daily after food for 5 days'). Return plain text only.",
                 },
                 {
                   type: "image_url",
@@ -421,6 +430,7 @@ export const sarvamClient = {
         speaker: LOCALE_TO_BULBUL_SPEAKER[params.locale],
         pace: params.speed === "slower" ? 0.8 : 0.94,
         enable_preprocessing: true,
+        output_audio_codec: "mp3",
         model: "bulbul:v4-flash",
       }),
     });

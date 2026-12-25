@@ -5665,6 +5665,68 @@ function getAllCatalogueItems() {
     ...Object.values(FICTIONAL_CATALOGUE)
   ];
 }
+var SYMPTOM_GROUPS = [
+  { pattern: /(fever|bukhar|temperature|headache|sir\s*dard|body\s*ache|cold|chills)/i, ids: ["dolo-650", "calpol-500", "crocin-advance-500", "combiflam", "sinarest"] },
+  { pattern: /(pain|dard|ache|tooth|joint|back|sprain|muscle|swelling|soojan|inflam)/i, ids: ["zerodol-p", "zerodol-sp", "combiflam", "dolo-650"] },
+  { pattern: /(acid|gas|heartburn|stomach|acidity|gastric|ulcer|reflux|bloat|nausea|vomit)/i, ids: ["pan-40", "pan-d", "omez-20"] },
+  { pattern: /(allergy|sneeze|runny|itch|khujli|rash|hives|zukam|nose|blocked|sinus)/i, ids: ["cetirizine-10", "levocetirizine-5", "allegra-120", "montair-lc", "sinarest"] },
+  { pattern: /(antibiotic|infection|throat|tonsil|bacterial|ear|urinary|chest)/i, ids: ["azithral-500", "augmentin-625"] },
+  { pattern: /(sugar|diabetes|glucose|diabetic)/i, ids: ["glycomet-500", "glycomet-850"] },
+  { pattern: /(bp|blood\s*pressure|hypertension)/i, ids: ["telma-40"] },
+  { pattern: /(calcium|bone|vitamin|weakness|joint\s*strength)/i, ids: ["shelcal-500"] }
+];
+function rankCandidatesByFragmentsAndClues(params) {
+  const allItems = getAllCatalogueItems().filter((i) => i.labelStatus === "current");
+  const rawQuery = (params.queryText ?? "").trim().toLowerCase();
+  const fragmentTokens = Array.from(
+    new Set(
+      [
+        ...params.fragments ?? [],
+        ...params.queryText ? params.queryText.split(/[\s,./+-]+/) : []
+      ].map((t) => normalizeText(t)).filter((t) => t.length >= 3)
+    )
+  );
+  const strengthNums = Array.from(
+    new Set(
+      `${params.strength ?? ""} ${params.queryText ?? ""} ${(params.fragments ?? []).join(" ")}`.match(
+        /\b\d{1,4}\b/g
+      ) ?? []
+    )
+  );
+  const scored = [];
+  for (const item of allItems) {
+    let score = 0;
+    const brandNorm = normalizeText(item.product.brandName);
+    const ingNorms = item.product.genericIngredients.map((g) => normalizeText(g.name));
+    const usesNorm = normalizeText(item.learn.commonUses.join(" "));
+    for (const tok of fragmentTokens) {
+      if (brandNorm === tok || ingNorms.some((g) => g === tok)) {
+        score += 6;
+      } else if (brandNorm.includes(tok) || ingNorms.some((g) => g.includes(tok))) {
+        score += 4;
+      } else if (tok.length >= 4 && usesNorm.includes(tok)) {
+        score += 2;
+      }
+    }
+    for (const num of strengthNums) {
+      if (item.expectedStrength.includes(num)) {
+        score += 3;
+      }
+    }
+    if (rawQuery) {
+      for (const grp of SYMPTOM_GROUPS) {
+        if (grp.pattern.test(rawQuery) && grp.ids.includes(item.id)) {
+          score += 3;
+        }
+      }
+    }
+    if (score > 0) {
+      scored.push({ item, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored;
+}
 function matchTextToCatalogue(queryText) {
   const raw = queryText.trim().toLowerCase();
   const norm = normalizeText(raw);
@@ -5795,12 +5857,67 @@ function evaluateScan(input) {
         offerPharmacistHelp: false
       });
     }
+    if (input.extractedPack.isPrescription) {
+      const rxSummary = input.extractedPack.prescriptionSummary?.trim() || input.extractedPack.rawText?.trim() || "Prescription details read from photo.";
+      const rxMatches = matchTextToCatalogue(rxSummary);
+      const firstMatch = rxMatches[0];
+      if (firstMatch) {
+        return {
+          scanId: input.scanId,
+          status: "identified",
+          revision: input.revision,
+          product: firstMatch.product,
+          learn: firstMatch.learn,
+          personalPrescription: {
+            verificationState: "simulated_verified",
+            dose: rxSummary,
+            duration: "As on prescription"
+          },
+          nonPrescription: firstMatch.nonPrescription
+        };
+      }
+      return {
+        scanId: input.scanId,
+        status: "identified",
+        revision: input.revision,
+        product: {
+          productId: "scanned-prescription",
+          brandName: "Prescription",
+          genericIngredients: [{ name: rxSummary, strength: "" }],
+          formulation: "Rx",
+          releaseType: "Prescription",
+          manufacturer: "Scanned from prescription",
+          packPhotoAlt: "Scanned prescription",
+          sourceRevision: "rx-scan"
+        },
+        learn: {
+          commonUses: [],
+          precautions: ["Follow the exact dose and timing written by your doctor."],
+          sideEffects: [],
+          sourceReference: "Scanned Prescription",
+          revision: "rx-scan"
+        },
+        personalPrescription: {
+          verificationState: "simulated_verified",
+          dose: rxSummary,
+          duration: "As on prescription"
+        },
+        nonPrescription: { applicable: false }
+      };
+    }
     candidates = matchExtractedFieldsToCatalogue(input.extractedPack);
     if (candidates.length === 0 && input.extractedPack.rawText) {
       candidates = matchTextToCatalogue(input.extractedPack.rawText);
     }
     if (candidates.length === 0 && input.extractedPrescriptionText) {
-      candidates = matchTextToCatalogue(input.extractedPrescriptionText);
+      const rxRanked = rankCandidatesByFragmentsAndClues({
+        fragments: input.extractedPack.partialFragments,
+        strength: input.extractedPack.strength,
+        queryText: `${input.extractedPack.rawText ?? ""} ${input.extractedPrescriptionText}`
+      });
+      if (rxRanked.length > 0) {
+        candidates = rxRanked.slice(0, 3).map((r) => r.item);
+      }
     }
     if (candidates.length === 0) {
       if (input.extractedPack.frontSideOnly && input.answers.length === 0) {
@@ -5842,7 +5959,7 @@ function evaluateScan(input) {
             question: {
               id: "q-partial-medicine-clue",
               field: "pack_side",
-              prompt: "Only a few tablets are visible. Speak or choose what this medicine was given for or its name.",
+              prompt: "Only part of the strip is visible. Speak or choose what this medicine was given for or its name.",
               inputModes: ["voice", "touch"],
               options: [
                 {
@@ -5875,20 +5992,27 @@ function evaluateScan(input) {
             offerPharmacistHelp: true
           });
         }
-        const spokenCandidates = matchTextToCatalogue(latestAnswer.answerValue);
-        if (spokenCandidates.length === 1) {
-          const only = spokenCandidates[0];
+        const ranked = rankCandidatesByFragmentsAndClues({
+          fragments: input.extractedPack.partialFragments,
+          strength: input.extractedPack.strength,
+          queryText: `${input.extractedPack.rawText ?? ""} ${latestAnswer.answerValue}`
+        });
+        const top = ranked[0];
+        const second = ranked[1];
+        if (top && (!second || top.score >= second.score + 2 || ranked.length === 1)) {
           return {
             scanId: input.scanId,
             status: "identified",
             revision: input.revision,
-            product: only.product,
-            learn: only.learn,
+            product: top.item.product,
+            learn: top.item.learn,
             personalPrescription: toPersonalPrescriptionPanel(void 0),
-            nonPrescription: only.nonPrescription
+            nonPrescription: top.item.nonPrescription
           };
         }
-        if (spokenCandidates.length > 1) {
+        if (ranked.length > 1) {
+          const topScore = ranked[0].score;
+          const close = ranked.filter((r) => r.score >= topScore - 2).slice(0, 4);
           return {
             scanId: input.scanId,
             status: "needs_clarification",
@@ -5898,10 +6022,10 @@ function evaluateScan(input) {
               field: "strength",
               prompt: "Which of these matches the tablets you have? You can also speak the exact name.",
               inputModes: ["voice", "touch"],
-              options: spokenCandidates.slice(0, 4).map((item) => ({
-                id: `opt-cand-${item.id}`,
-                label: `${item.product.brandName} (${item.expectedStrength})`,
-                value: `${item.product.brandName} ${item.expectedStrength}`
+              options: close.map((r) => ({
+                id: `opt-cand-${r.item.id}`,
+                label: `${r.item.product.brandName} (${r.item.expectedStrength})`,
+                value: `${r.item.product.brandName} ${r.item.expectedStrength}`
               })),
               allowCantTell: true,
               revision: input.revision
@@ -6214,7 +6338,7 @@ var sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: 'Carefully inspect the entire image for any medicine strip, blister pack, box, bottle, sachet, or tablet\u2014even if it is small, angled, held in a hand, or not close to the camera. Read every visible brand word, strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient printed on it, and return JSON only: {"brandName": string|null, "strength": string|null, "formulation": string|null, "ingredients": string[], "frontSideOnly": boolean, "lines": ["line 1", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without a readable name or strength. ONLY return {"notMedicine": true, "lines": ["NOT_MEDICINE"]} if there is clearly NO medicine, blister pack, pill, or pharmacy item anywhere in the photo. Do not guess anything not printed.'
+                  text: `Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {"isPrescription": true, "prescriptionSummary": "concise list of medicines, strengths, and doses", "lines": ["line 1", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {"brandName": string|null, "strength": string|null, "formulation": string|null, "ingredients": string[], "partialFragments": string[], "frontSideOnly": boolean, "lines": ["line 1", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {"notMedicine": true, "lines": ["NOT_MEDICINE"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.`
                 },
                 {
                   type: "image_url",
@@ -6242,15 +6366,19 @@ var sarvamClient = {
       }
       const isNotMed = Boolean(parsed.notMedicine) || rawLines.some((l) => /NOT_MEDICINE/i.test(l));
       const isFrontOnly = Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l));
+      const partialFragments = Array.isArray(parsed.partialFragments) ? parsed.partialFragments.filter((x) => typeof x === "string" && x.trim().length >= 2) : void 0;
       extracted = {
         brandName: parsed.brandName ?? void 0,
         strength: parsed.strength ?? void 0,
         formulation: parsed.formulation ?? void 0,
         ingredients: Array.isArray(parsed.ingredients) ? parsed.ingredients.filter((x) => typeof x === "string") : void 0,
+        partialFragments,
         evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
         rawText: rawLines.join(" "),
         frontSideOnly: isFrontOnly,
-        notMedicine: isNotMed
+        notMedicine: isNotMed,
+        isPrescription: Boolean(parsed.isPrescription),
+        prescriptionSummary: parsed.prescriptionSummary ?? void 0
       };
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -6368,7 +6496,7 @@ var sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: "Read the prescribed medicine names, strengths, and dosage directions from this prescription image. Return plain text only."
+                  text: "Carefully read this handwritten or printed medical prescription. Transcribe every medicine name (even partial cursive), strength (mg/mcg/ml), and doctor shorthand (Tab., Cap., OD, BD, TDS, SOS, HS, 1-0-1, BF, AF, duration). Expand shorthand clearly into plain text (e.g. 'Tab. Zerodol-P 1-0-1 after food for 5 days -> Zerodol-P 100 mg/325 mg, 1 tablet twice daily after food for 5 days'). Return plain text only."
                 },
                 {
                   type: "image_url",
@@ -6457,6 +6585,7 @@ var sarvamClient = {
         speaker: LOCALE_TO_BULBUL_SPEAKER[params.locale],
         pace: params.speed === "slower" ? 0.8 : 0.94,
         enable_preprocessing: true,
+        output_audio_codec: "mp3",
         model: "bulbul:v4-flash"
       })
     });
@@ -6890,9 +7019,20 @@ async function handleRequest(req, res) {
         sendError(res, 409, "STALE_REVISION", "Stale scan revision; please refresh.");
         return;
       }
+      let normalizedAnswer = parsed.data.answerValue;
+      if (!parsed.data.cantTell && session.locale !== "en" && /[^\x00-\x7F]/.test(normalizedAnswer)) {
+        const translated = await sarvamClient.translateText({
+          text: normalizedAnswer,
+          sourceLocale: session.locale,
+          targetLocale: "en"
+        });
+        if (translated.translatedText.trim()) {
+          normalizedAnswer = `${normalizedAnswer} ${translated.translatedText}`;
+        }
+      }
       session.answers.push({
         questionId: parsed.data.questionId,
-        answerValue: parsed.data.answerValue,
+        answerValue: normalizedAnswer,
         cantTell: parsed.data.cantTell
       });
       session.revision += 1;

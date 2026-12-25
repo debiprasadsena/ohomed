@@ -136,9 +136,11 @@ export function App() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [packReady, setPackReady] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<"pack" | "prescription">("pack");
+  const [headerHidden, setHeaderHidden] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const handleCaptureRef = useRef<() => Promise<void>>(async () => {});
+  const voiceStoppingRef = useRef(false);
   const activeLocaleRef = useRef<LocaleCode>(savedOnBoot.current ?? "en");
   const localeTimerRef = useRef<number | null>(null);
   const playbackCacheRef = useRef<Map<string, ExtendedPlaybackResponse>>(new Map());
@@ -204,6 +206,23 @@ export function App() {
       setPhase(saved ? "home" : "onboarding");
     }, saved ? 2500 : 2650);
     return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y <= 20) {
+        setHeaderHidden(false);
+      } else if (y > lastY + 6) {
+        setHeaderHidden(true);
+      } else if (y < lastY - 6) {
+        setHeaderHidden(false);
+      }
+      lastY = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
@@ -333,6 +352,7 @@ export function App() {
     imageUri?: string;
     imageDataUrl?: string;
   }) => {
+    mediaPlayer.unlock();
     setBusy(true);
     setError(null);
     setCameraError(null);
@@ -459,6 +479,7 @@ export function App() {
 
   const submitAnswer = async (answerValue: string, cantTell = false) => {
     if (!activeScan?.question) return;
+    mediaPlayer.unlock();
     if (answerValue === "rescan_back") {
       mediaPlayer.stop();
       setIsSpeaking(false);
@@ -492,6 +513,7 @@ export function App() {
 
   const handleDeclinePrescription = async () => {
     if (!activeScan) return;
+    mediaPlayer.unlock();
     setBusy(true);
     setError(null);
     try {
@@ -508,22 +530,9 @@ export function App() {
     }
   };
 
-  const toggleVoiceAnswer = async () => {
-    if (!activeScan?.question) return;
-    setError(null);
-    if (!isRecording) {
-      try {
-        mediaPlayer.stop();
-        setIsSpeaking(false);
-        setVoiceTranscript(null);
-        await voiceRecorder.start();
-        setIsRecording(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Microphone unavailable.");
-      }
-      return;
-    }
-
+  const finishVoiceRecording = async () => {
+    if (!activeScan?.question || voiceStoppingRef.current) return;
+    voiceStoppingRef.current = true;
     setIsRecording(false);
     setBusy(true);
     try {
@@ -550,8 +559,32 @@ export function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Voice transcription failed.");
     } finally {
+      voiceStoppingRef.current = false;
       setBusy(false);
     }
+  };
+
+  const toggleVoiceAnswer = async () => {
+    if (!activeScan?.question) return;
+    mediaPlayer.unlock();
+    setError(null);
+    if (!isRecording) {
+      try {
+        mediaPlayer.stop();
+        setIsSpeaking(false);
+        setVoiceTranscript(null);
+        voiceStoppingRef.current = false;
+        await voiceRecorder.start(() => {
+          void finishVoiceRecording();
+        });
+        setIsRecording(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Microphone unavailable.");
+      }
+      return;
+    }
+
+    await finishVoiceRecording();
   };
 
   const toggleSpeak = async (speed: "normal" | "slower" = "normal") => {
@@ -642,9 +675,9 @@ export function App() {
           </div>
 
           <div className="camera-bottom-wrap">
-            {cameraError || busy ? (
+            {cameraError ? (
               <p style={{ color: "#ffffff", fontSize: 15, fontWeight: 600, textAlign: "center" }}>
-                {cameraError ?? t("packSteadyHint")}
+                {cameraError}
               </p>
             ) : null}
 
@@ -699,8 +732,8 @@ export function App() {
   if (phase === "scan" && activeScan) {
     return (
       <div className="sage-mesh">
-        <div className="page-shell">
-          <div className="top-bar">
+        <div className="page-shell page-shell--with-dock">
+          <div className={`top-bar top-bar--sticky ${headerHidden ? "top-bar--hidden" : ""}`}>
             <span className="wordmark">OhoMed</span>
             <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
           </div>
@@ -979,76 +1012,80 @@ export function App() {
             </p>
           ) : null}
 
-          {activeScan.status === "needs_clarification" &&
-          activeScan.question?.inputModes.includes("voice") ? (
-            <div className="bottom-bar bottom-bar--split">
-              <button
-                type="button"
-                className="btn-neutral"
-                onClick={restartToHome}
-              >
-                <X size={18} strokeWidth={2.2} />
-                <span>{t("closeBtn")}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={toggleVoiceAnswer}
-              >
-                {isRecording ? <Square size={18} strokeWidth={2.2} /> : <Mic size={19} strokeWidth={2.2} />}
-                <span>{isRecording ? t("stopAndSendVoice") : t("tapToSpeak")}</span>
-              </button>
-            </div>
-          ) : activeScan.status === "needs_prescription" ? (
-            <div className="bottom-bar bottom-bar--split">
-              <button
-                type="button"
-                className="btn-neutral"
-                onClick={restartToHome}
-              >
-                <X size={18} strokeWidth={2.2} />
-                <span>{t("closeBtn")}</span>
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={handleDeclinePrescription}
-              >
-                <Mic size={19} strokeWidth={2.2} />
-                <span>{t("noPrescriptionSpeak")}</span>
-              </button>
-            </div>
-          ) : (
-            <div className="bottom-bar bottom-bar--trio">
-              <button
-                type="button"
-                className="btn-circle"
-                onClick={restartToHome}
-                aria-label="Close and start over"
-              >
-                <X size={20} strokeWidth={2.2} />
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => toggleSpeak("normal")}
-              >
-                {isSpeaking ? t("stopSpeaking") : t("listen")}
-              </button>
-              <button
-                type="button"
-                className="btn-circle"
-                onClick={() => toggleSpeak("slower")}
-                aria-label="Listen slower"
-              >
-                <RotateCcw size={19} strokeWidth={2.2} />
-              </button>
-            </div>
-          )}
+          <div className="bottom-dock">
+            <div className="bottom-dock__inner">
+              {activeScan.status === "needs_clarification" &&
+              activeScan.question?.inputModes.includes("voice") ? (
+                <div className="bottom-bar bottom-bar--split">
+                  <button
+                    type="button"
+                    className="btn-neutral"
+                    onClick={restartToHome}
+                  >
+                    <X size={18} strokeWidth={2.2} />
+                    <span>{t("closeBtn")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={toggleVoiceAnswer}
+                  >
+                    {isRecording ? <Square size={18} strokeWidth={2.2} /> : <Mic size={19} strokeWidth={2.2} />}
+                    <span>{isRecording ? t("stopAndSendVoice") : t("tapToSpeak")}</span>
+                  </button>
+                </div>
+              ) : activeScan.status === "needs_prescription" ? (
+                <div className="bottom-bar bottom-bar--split">
+                  <button
+                    type="button"
+                    className="btn-neutral"
+                    onClick={restartToHome}
+                  >
+                    <X size={18} strokeWidth={2.2} />
+                    <span>{t("closeBtn")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={busy}
+                    onClick={handleDeclinePrescription}
+                  >
+                    <Mic size={19} strokeWidth={2.2} />
+                    <span>{t("noPrescriptionSpeak")}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="bottom-bar bottom-bar--trio">
+                  <button
+                    type="button"
+                    className="btn-circle"
+                    onClick={restartToHome}
+                    aria-label="Close and start over"
+                  >
+                    <X size={20} strokeWidth={2.2} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => toggleSpeak("normal")}
+                  >
+                    {isSpeaking ? t("stopSpeaking") : t("listen")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-circle"
+                    onClick={() => toggleSpeak("slower")}
+                    aria-label="Listen slower"
+                  >
+                    <RotateCcw size={19} strokeWidth={2.2} />
+                  </button>
+                </div>
+              )}
 
-          <p className="footer-note">{t("generalInfoFooter")}</p>
+              <p className="footer-note">{t("generalInfoFooter")}</p>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -1057,7 +1094,7 @@ export function App() {
   return (
     <div className="sage-mesh">
       <div className="page-shell">
-        <div className="top-bar">
+        <div className={`top-bar top-bar--sticky ${headerHidden ? "top-bar--hidden" : ""}`}>
           <span className="wordmark">OhoMed</span>
           <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
         </div>

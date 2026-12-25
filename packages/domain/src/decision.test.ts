@@ -161,4 +161,19 @@ describe("evaluateScan safety rules", () => {
     expect(scan.status).toBe("identified");
     expect(scan.product?.brandName).toBe("Dolo 650");
   });
+
+  it("combines half-word strip fragments with spoken symptoms via RAG matcher", () => {
+    const scan = evaluateScan({
+      scanId: "scan-half-word-1",
+      extractedPack: {
+        partialFragments: ["MOL", "650"],
+        evidenceLineIds: ["L1"],
+      },
+      hasPrescription: false,
+      revision: 2,
+      answers: [{ questionId: "q-partial-medicine-clue", answerValue: "for fever" }],
+    });
+    expect(scan.status).toBe("identified");
+    expect(scan.product?.brandName).toBe("Dolo 650");
+  });
 });

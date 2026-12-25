@@ -7,29 +7,66 @@ export interface PickedImage {
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeStream: MediaStream | null = null;
 
+// 1-frame silent WAV to unlock iOS/Safari audio inside synchronous user tap handlers
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function getSharedAudio(): HTMLAudioElement {
+  if (!activeAudioEl) {
+    activeAudioEl = new Audio();
+  }
+  return activeAudioEl;
+}
+
 export const mediaPlayer = {
+  unlock() {
+    try {
+      const audio = getSharedAudio();
+      if (!audio.src || audio.paused) {
+        audio.src = SILENT_WAV;
+        audio.volume = 0;
+        void audio.play().then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.volume = 1;
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore unlock errors
+    }
+  },
   playBase64(audioBase64: string, _speed: "normal" | "slower", onEnd?: () => void) {
     this.stop();
-    const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
+    const audio = getSharedAudio();
+    const mime = audioBase64.startsWith("UklGR") ? "audio/wav" : "audio/mp3";
+    audio.src = `data:${mime};base64,${audioBase64}`;
+    audio.volume = 1;
     audio.playbackRate = 1.0;
     audio.onended = () => onEnd?.();
-    activeAudioEl = audio;
-    void audio.play();
+    audio.onerror = () => onEnd?.();
+    void audio.play().catch(() => {
+      onEnd?.();
+    });
   },
   speakFallback(text: string, locale: string, speed: "normal" | "slower", onEnd?: () => void) {
     this.stop();
-    if (!("speechSynthesis" in window)) return;
+    if (!("speechSynthesis" in window)) {
+      onEnd?.();
+      return;
+    }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = locale;
     utterance.rate = speed === "slower" ? 0.72 : 0.88;
     utterance.onend = () => onEnd?.();
+    utterance.onerror = () => onEnd?.();
     window.speechSynthesis.speak(utterance);
   },
   stop() {
     if (activeAudioEl) {
+      activeAudioEl.onended = null;
+      activeAudioEl.onerror = null;
       activeAudioEl.pause();
       activeAudioEl.currentTime = 0;
-      activeAudioEl = null;
     }
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -69,7 +106,7 @@ export const cameraController = {
   },
   capture(videoEl: HTMLVideoElement): PickedImage | null {
     if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
-    const maxDim = 1600;
+    const maxDim = 1080;
     const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(videoEl.videoWidth * scale);
@@ -77,7 +114,7 @@ export const cameraController = {
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.88);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
       previewUrl: dataUrl,
@@ -118,12 +155,25 @@ export function pickImageFile(): Promise<PickedImage | null> {
 let activeRecorder: MediaRecorder | null = null;
 let recordedChunks: Blob[] = [];
 let activeMicStream: MediaStream | null = null;
+let vadTimer: number | null = null;
+let vadCtx: AudioContext | null = null;
+
+function cleanupVad() {
+  if (vadTimer !== null) {
+    window.clearInterval(vadTimer);
+    vadTimer = null;
+  }
+  if (vadCtx) {
+    void vadCtx.close().catch(() => {});
+    vadCtx = null;
+  }
+}
 
 export const voiceRecorder = {
   isSupported(): boolean {
     return Boolean(window.isSecureContext && navigator.mediaDevices && typeof MediaRecorder !== "undefined");
   },
-  async start(): Promise<void> {
+  async start(onAutoStop?: () => void): Promise<void> {
     this.cancel();
     if (!this.isSupported()) {
       throw new Error("Voice recording needs http://localhost:5173 or HTTPS.");
@@ -136,9 +186,49 @@ export const voiceRecorder = {
       if (ev.data.size > 0) recordedChunks.push(ev.data);
     };
     activeRecorder = recorder;
-    recorder.start();
+    recorder.start(250);
+
+    // Voice Activity Detection: auto-stop 1.3s after user finishes speaking (max 9s)
+    if (onAutoStop && typeof AudioContext !== "undefined") {
+      try {
+        const ctx = new AudioContext();
+        vadCtx = ctx;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        let heardSpeech = false;
+        let silenceMs = 0;
+        const startedAt = Date.now();
+
+        vadTimer = window.setInterval(() => {
+          analyser.getByteTimeDomainData(buf);
+          let sumSq = 0;
+          for (let i = 0; i < buf.length; i++) {
+            const norm = (buf[i]! - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / buf.length);
+          if (rms > 0.025) {
+            heardSpeech = true;
+            silenceMs = 0;
+          } else if (heardSpeech) {
+            silenceMs += 150;
+          }
+
+          if ((heardSpeech && silenceMs >= 1300) || Date.now() - startedAt >= 9000) {
+            cleanupVad();
+            onAutoStop();
+          }
+        }, 150);
+      } catch {
+        // Fallback to manual Stop & Send if AudioContext fails
+      }
+    }
   },
   stop(): Promise<string> {
+    cleanupVad();
     return new Promise((resolve, reject) => {
       const recorder = activeRecorder;
       if (!recorder) return reject(new Error("No active recording."));
@@ -162,6 +252,7 @@ export const voiceRecorder = {
     });
   },
   cancel() {
+    cleanupVad();
     if (activeRecorder && activeRecorder.state !== "inactive") {
       activeRecorder.stop();
     }

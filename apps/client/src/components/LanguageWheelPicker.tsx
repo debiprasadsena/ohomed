@@ -6,18 +6,25 @@ const ITEM_HEIGHT = 56;
 interface LanguageWheelPickerProps {
   value: LocaleCode;
   onChange: (locale: LocaleCode) => void;
+  variant?: "compact" | "sheet";
+  onConfirm?: () => void;
 }
 
-export function LanguageWheelPicker({ value, onChange }: LanguageWheelPickerProps) {
+export function LanguageWheelPicker({
+  value,
+  onChange,
+  variant = "compact",
+  onConfirm,
+}: LanguageWheelPickerProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const locales = Object.keys(LANGUAGE_CAPABILITIES) as LocaleCode[];
+  const activeIdx = Math.max(0, locales.indexOf(value));
 
   useEffect(() => {
-    const idx = Math.max(0, locales.indexOf(value));
-    if (wrapRef.current && Math.abs(wrapRef.current.scrollTop - idx * ITEM_HEIGHT) > 24) {
-      wrapRef.current.scrollTo({ top: idx * ITEM_HEIGHT, behavior: "smooth" });
+    if (wrapRef.current && Math.abs(wrapRef.current.scrollTop - activeIdx * ITEM_HEIGHT) > 24) {
+      wrapRef.current.scrollTo({ top: activeIdx * ITEM_HEIGHT, behavior: "smooth" });
     }
-  }, [value, locales]);
+  }, [activeIdx]);
 
   const handleScroll = () => {
     const el = wrapRef.current;
@@ -33,29 +40,46 @@ export function LanguageWheelPicker({ value, onChange }: LanguageWheelPickerProp
   const selectByIndex = (idx: number) => {
     const next = locales[idx];
     if (!next) return;
+    if (next === value && onConfirm) {
+      onConfirm();
+      return;
+    }
     onChange(next);
     wrapRef.current?.scrollTo({ top: idx * ITEM_HEIGHT, behavior: "smooth" });
   };
 
+  const spacerClass = variant === "sheet" ? "wheel-spacer--sheet" : "wheel-spacer";
+
   return (
-    <div ref={wrapRef} className="wheel-wrap" onScroll={handleScroll}>
-      <div className="wheel-spacer" />
+    <div
+      ref={wrapRef}
+      className={`wheel-wrap ${variant === "sheet" ? "wheel-wrap--sheet" : ""}`}
+      onScroll={handleScroll}
+    >
+      <div className={spacerClass} />
       {locales.map((code, idx) => {
         const cap = LANGUAGE_CAPABILITIES[code];
-        const focused = code === value;
+        const dist = Math.abs(idx - activeIdx);
+        const focused = dist === 0;
+        const blurClass =
+          variant === "sheet" && !focused
+            ? dist === 1
+              ? "wheel-item--near"
+              : "wheel-item--far"
+            : "";
         return (
           <button
             key={code}
             type="button"
             onClick={() => selectByIndex(idx)}
-            className={`wheel-item ${focused ? "wheel-item--active" : ""}`}
+            className={`wheel-item ${focused ? "wheel-item--active" : blurClass}`}
             aria-pressed={focused}
           >
             {cap.nativeName}
           </button>
         );
       })}
-      <div className="wheel-spacer" />
+      <div className={spacerClass} />
     </div>
   );
 }

@@ -1,19 +1,28 @@
 interface AnimatedSymbolProps {
-  mode: "loading" | "header";
+  mode: "loading" | "header" | "inline";
 }
 
 export function AnimatedSymbol({ mode }: AnimatedSymbolProps) {
-  if (mode === "header") {
+  if (mode === "header" || mode === "inline") {
     return (
-      <div className="symbol-header" aria-label="OhoMed symbol">
+      <div
+        className={mode === "inline" ? "symbol-inline" : "symbol-header"}
+        aria-label="OhoMed symbol"
+      >
         <svg
-          className="svg-logo svg-logo--header"
+          className={mode === "inline" ? "svg-logo--inline" : "svg-logo--header"}
           viewBox="0 0 110 124"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
         >
           <defs>
-            <linearGradient id="waveGradHeader" x1="0%" y1="0%" x2="0%" y2="100%">
+            <linearGradient
+              id={mode === "inline" ? "waveGradInline" : "waveGradHeader"}
+              x1="0%"
+              y1="0%"
+              x2="0%"
+              y2="100%"
+            >
               <stop offset="0%" stopColor="#a8d14f" />
               <stop offset="50%" stopColor="#229d93" />
               <stop offset="100%" stopColor="#1b7b57" />
@@ -23,9 +32,30 @@ export function AnimatedSymbol({ mode }: AnimatedSymbolProps) {
             <rect x="25" y="10" width="60" height="104" rx="30" fill="#1b6544" />
             <path d="M33.5,58 L76.5,58 L76.5,84 A21.5,21.5 0 0,1 33.5,84 Z" fill="#ffffff" />
           </g>
-          <rect x="26.5" y="70" width="7.2" height="15" rx="3.6" fill="url(#waveGradHeader)" />
-          <rect x="38" y="60.5" width="7.2" height="34" rx="3.6" fill="url(#waveGradHeader)" />
-          <rect x="49.5" y="66" width="7.2" height="23" rx="3.6" fill="url(#waveGradHeader)" />
+          <rect
+            x="26.5"
+            y="70"
+            width="7.2"
+            height="15"
+            rx="3.6"
+            fill={`url(#${mode === "inline" ? "waveGradInline" : "waveGradHeader"})`}
+          />
+          <rect
+            x="38"
+            y="60.5"
+            width="7.2"
+            height="34"
+            rx="3.6"
+            fill={`url(#${mode === "inline" ? "waveGradInline" : "waveGradHeader"})`}
+          />
+          <rect
+            x="49.5"
+            y="66"
+            width="7.2"
+            height="23"
+            rx="3.6"
+            fill={`url(#${mode === "inline" ? "waveGradInline" : "waveGradHeader"})`}
+          />
         </svg>
       </div>
     );

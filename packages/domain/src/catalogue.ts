@@ -219,10 +219,13 @@ export interface ExtractedPackFields {
   formulation?: string;
   ingredients?: string[];
   evidenceLineIds: string[];
+  partialFragments?: string[];
   rawText?: string;
   partialOrLoose?: boolean;
   frontSideOnly?: boolean;
   notMedicine?: boolean;
+  isPrescription?: boolean;
+  prescriptionSummary?: string;
   visualClues?: string;
 }
 
@@ -235,6 +238,89 @@ export function getAllCatalogueItems(): CatalogueItem[] {
     ...Object.values(REAL_MEDICINE_CATALOGUE),
     ...Object.values(FICTIONAL_CATALOGUE),
   ];
+}
+
+const SYMPTOM_GROUPS: Array<{ pattern: RegExp; ids: string[] }> = [
+  { pattern: /(fever|bukhar|temperature|headache|sir\s*dard|body\s*ache|cold|chills)/i, ids: ["dolo-650", "calpol-500", "crocin-advance-500", "combiflam", "sinarest"] },
+  { pattern: /(pain|dard|ache|tooth|joint|back|sprain|muscle|swelling|soojan|inflam)/i, ids: ["zerodol-p", "zerodol-sp", "combiflam", "dolo-650"] },
+  { pattern: /(acid|gas|heartburn|stomach|acidity|gastric|ulcer|reflux|bloat|nausea|vomit)/i, ids: ["pan-40", "pan-d", "omez-20"] },
+  { pattern: /(allergy|sneeze|runny|itch|khujli|rash|hives|zukam|nose|blocked|sinus)/i, ids: ["cetirizine-10", "levocetirizine-5", "allegra-120", "montair-lc", "sinarest"] },
+  { pattern: /(antibiotic|infection|throat|tonsil|bacterial|ear|urinary|chest)/i, ids: ["azithral-500", "augmentin-625"] },
+  { pattern: /(sugar|diabetes|glucose|diabetic)/i, ids: ["glycomet-500", "glycomet-850"] },
+  { pattern: /(bp|blood\s*pressure|hypertension)/i, ids: ["telma-40"] },
+  { pattern: /(calcium|bone|vitamin|weakness|joint\s*strength)/i, ids: ["shelcal-500"] },
+];
+
+/**
+ * Scored in-memory RAG retriever combining half-word strip fragments,
+ * strength numbers, and spoken symptom/prescription text.
+ */
+export function rankCandidatesByFragmentsAndClues(params: {
+  fragments?: string[];
+  strength?: string;
+  queryText?: string;
+}): Array<{ item: CatalogueItem; score: number }> {
+  const allItems = getAllCatalogueItems().filter((i) => i.labelStatus === "current");
+  const rawQuery = (params.queryText ?? "").trim().toLowerCase();
+
+  // Extract meaningful tokens (>= 3 chars) from half-word fragments & query text
+  const fragmentTokens = Array.from(
+    new Set(
+      [
+        ...(params.fragments ?? []),
+        ...(params.queryText ? params.queryText.split(/[\s,./+-]+/) : []),
+      ]
+        .map((t) => normalizeText(t))
+        .filter((t) => t.length >= 3)
+    )
+  );
+  const strengthNums = Array.from(
+    new Set(
+      `${params.strength ?? ""} ${params.queryText ?? ""} ${(params.fragments ?? []).join(" ")}`.match(
+        /\b\d{1,4}\b/g
+      ) ?? []
+    )
+  );
+
+  const scored: Array<{ item: CatalogueItem; score: number }> = [];
+
+  for (const item of allItems) {
+    let score = 0;
+    const brandNorm = normalizeText(item.product.brandName);
+    const ingNorms = item.product.genericIngredients.map((g) => normalizeText(g.name));
+    const usesNorm = normalizeText(item.learn.commonUses.join(" "));
+
+    for (const tok of fragmentTokens) {
+      if (brandNorm === tok || ingNorms.some((g) => g === tok)) {
+        score += 6;
+      } else if (brandNorm.includes(tok) || ingNorms.some((g) => g.includes(tok))) {
+        score += 4;
+      } else if (tok.length >= 4 && usesNorm.includes(tok)) {
+        score += 2;
+      }
+    }
+
+    for (const num of strengthNums) {
+      if (item.expectedStrength.includes(num)) {
+        score += 3;
+      }
+    }
+
+    if (rawQuery) {
+      for (const grp of SYMPTOM_GROUPS) {
+        if (grp.pattern.test(rawQuery) && grp.ids.includes(item.id)) {
+          score += 3;
+        }
+      }
+    }
+
+    if (score > 0) {
+      scored.push({ item, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored;
 }
 
 export function matchTextToCatalogue(queryText: string): CatalogueItem[] {
