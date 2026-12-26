@@ -8,13 +8,15 @@ import {
   type UncertaintyPanel,
 } from "@ohomed/contracts";
 import {
+  extractStrengthTokens,
   FICTIONAL_CATALOGUE,
   FICTIONAL_PRESCRIPTIONS,
   FICTIONAL_SAMPLES,
+  getAllCatalogueItems,
   matchExtractedFieldsToCatalogue,
   matchTextToCatalogue,
-  normalizeStrengthText,
   rankCandidatesByFragmentsAndClues,
+  strengthsMatch,
   toPersonalPrescriptionPanel,
   type CatalogueItem,
   type ExtractedPackFields,
@@ -60,16 +62,21 @@ function matchesCompositionStrengthAndForm(
   extracted?: ExtractedPackFields
 ): boolean {
   if (!extracted) return true;
-  if (!extracted.strength?.trim()) return false;
+  const effectiveStrength =
+    extracted.strength?.trim() ||
+    extractStrengthTokens(
+      `${extracted.ingredients?.join(" ") ?? ""} ${extracted.rawText ?? ""}`
+    ).join(" ");
+  if (!effectiveStrength) return false;
 
-  const extStrength = normalizeStrengthText(extracted.strength);
-  const expStrength = normalizeStrengthText(matched.expectedStrength);
-  const strengthMatches = expStrength.includes(extStrength) || extStrength.includes(expStrength);
-  if (!strengthMatches) return false;
+  if (!strengthsMatch(effectiveStrength, matched.expectedStrength)) return false;
 
   if (extracted.ingredients && extracted.ingredients.length > 0) {
     const ingMatch = extracted.ingredients.some((extIng) => {
-      const extNorm = extIng.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const extNorm = extIng
+        .toLowerCase()
+        .replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi, "")
+        .replace(/[^a-z0-9]/g, "");
       return (
         extNorm.length > 2 &&
         matched.product.genericIngredients.some((gi) => {
@@ -336,6 +343,26 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
           });
         }
 
+        // If the user tapped a specific medicine card (e.g. from q-partial-pick-medicine),
+        // resolve it directly by ID instead of re-running text fragment search.
+        const directPicked = getAllCatalogueItems().find(
+          (i) => i.id === latestAnswer.answerValue && i.labelStatus === "current"
+        );
+        if (directPicked) {
+          const allMatch = matchesCompositionStrengthAndForm(directPicked, input.extractedPack);
+          return {
+            scanId: input.scanId,
+            status: "identified",
+            revision: input.revision,
+            product: directPicked.product,
+            learn: directPicked.learn,
+            personalPrescription: toPersonalPrescriptionPanel(undefined),
+            nonPrescription: allMatch
+              ? directPicked.nonPrescription
+              : { applicable: false },
+          };
+        }
+
         const ranked = rankCandidatesByFragmentsAndClues({
           fragments: input.extractedPack.partialFragments,
           strength: input.extractedPack.strength,
@@ -419,9 +446,15 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
     !input.sampleId &&
     activeCandidates.some((c) => !FICTIONAL_CATALOGUE[c.id]);
 
-  // Step 3: If strength is unreadable on a real photo scan, ask to scan the other side (never ask strength question).
+  const extractedStrengthText =
+    input.extractedPack?.strength?.trim() ||
+    extractStrengthTokens(
+      `${input.extractedPack?.ingredients?.join(" ") ?? ""} ${input.extractedPack?.rawText ?? ""}`
+    ).join(" ");
+
+  // Step 3: If strength is genuinely unreadable anywhere on a real photo scan, ask to scan the other side.
   // If it still fails after that, advise seeing a pharmacist or ASHA worker.
-  if (isRealPhotoScan && !input.extractedPack?.strength?.trim()) {
+  if (isRealPhotoScan && !extractedStrengthText) {
     if (input.answers.length === 0) {
       return {
         scanId: input.scanId,
@@ -559,15 +592,6 @@ function matchSpokenCandidate(
         "Stop and ask a pharmacist or doctor to check both the pack and the prescription.",
       offerPharmacistHelp: true,
     });
-  }
-
-  // For sensitive prescription-only (Schedule H) real medicines, ask to scan prescription first
-  if (!input.sampleId && !matched.nonPrescription.applicable && input.hasPrescription === undefined) {
-    return {
-      scanId: input.scanId,
-      status: "needs_prescription",
-      revision: input.revision,
-    };
   }
 
   const rxId = input.prescriptionSampleId ?? scenario?.prescriptionId;

@@ -140,7 +140,7 @@ async function parseWithDocumentAi(params: {
     const jobId = created.job_id;
     if (!jobId) return null;
 
-    const deadline = Date.now() + 12_000;
+    const deadline = Date.now() + 8_000;
     let status = "pending";
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 550));
@@ -273,8 +273,8 @@ export const sarvamClient = {
                   type: "text",
                   text:
                     params.scanMode === "prescription"
-                      ? "Carefully inspect this image. If it is NOT a doctor's prescription (handwritten or printed), return JSON only: {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]}. Otherwise, read all visible medicine names, strengths, doses, frequencies, and instructions, and return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Do not guess anything not printed."
-                      : "Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"partialFragments\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.",
+                      ? "Carefully read this prescription photo (handwritten or printed). Even if the handwriting is faint, slanted, or partially cut, transcribe every visible medicine name, strength (mg/mcg/ml), and dosing shorthand (Tab., Cap., OD, BD, TDS, SOS, HS, 1-0-1, BF, AF, days) into plain text. Return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO paper, document, handwriting, or medical text anywhere in the photo. Do not guess anything not printed."
+                      : "Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), all strength numbers (e.g. \"650 mg\" or \"100 mg / 325 mg / 15 mg\"), dosage form, and generic ingredients, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"partialFragments\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true ONLY if there are NO readable brand words, NO ingredients, and NO strengths anywhere on the strip. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.",
                 },
                 {
                   type: "image_url",
@@ -317,8 +317,24 @@ export const sarvamClient = {
       }
       const isNotMed =
         Boolean(parsed.notMedicine) || rawLines.some((l) => /NOT_MEDICINE/i.test(l));
+      const ingredientsList = Array.isArray(parsed.ingredients)
+        ? parsed.ingredients.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+        : undefined;
+      const fallbackStrengths = `${parsed.strength ?? ""} ${(ingredientsList ?? []).join(" ")} ${rawLines.join(" ")}`
+        .match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi);
+      const resolvedStrength =
+        parsed.strength?.trim() ||
+        (fallbackStrengths && fallbackStrengths.length > 0
+          ? Array.from(new Set(fallbackStrengths.map((s) => s.trim()))).join(" / ")
+          : undefined);
+      const hasReadableEvidence = Boolean(
+        parsed.brandName?.trim() ||
+          (ingredientsList && ingredientsList.length > 0) ||
+          resolvedStrength
+      );
       const isFrontOnly =
-        Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l));
+        !hasReadableEvidence &&
+        (Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l)));
       const partialFragments = Array.isArray(parsed.partialFragments)
         ? parsed.partialFragments.filter((x): x is string => typeof x === "string" && x.trim().length >= 2)
         : undefined;
@@ -331,11 +347,9 @@ export const sarvamClient = {
       const isPrescription = !isNotMedFinal && (Boolean(parsed.isPrescription) || isPrescriptionMode);
       extracted = {
         brandName: parsed.brandName ?? undefined,
-        strength: parsed.strength ?? undefined,
+        strength: resolvedStrength,
         formulation: parsed.formulation ?? undefined,
-        ingredients: Array.isArray(parsed.ingredients)
-          ? parsed.ingredients.filter((x): x is string => typeof x === "string")
-          : undefined,
+        ingredients: ingredientsList,
         partialFragments,
         evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
         rawText: rawLines.join(" "),
@@ -344,8 +358,31 @@ export const sarvamClient = {
         isPrescription,
         prescriptionSummary: isPrescription ? rxSummary : undefined,
       };
+      if (isPrescriptionMode && (!extracted || extracted.notMedicine)) {
+        const fallbackLines = rawLines.filter((l) => !/NOT_MEDICINE/i.test(l));
+        if (fallbackLines.length > 0) {
+          const summary = fallbackLines.join(", ");
+          extracted = {
+            evidenceLineIds: fallbackLines.map((_, idx) => `L${idx + 1}`),
+            rawText: summary,
+            isPrescription: true,
+            notMedicine: false,
+            prescriptionSummary: summary,
+          };
+        }
+      }
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (params.scanMode === "prescription" && rawLines.length > 0 && !/NOT_MEDICINE/i.test(raw)) {
+        const summary = rawLines.join(", ");
+        extracted = {
+          evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
+          rawText: summary,
+          isPrescription: true,
+          notMedicine: false,
+          prescriptionSummary: summary,
+        };
+      }
     }
 
     const lines: ParsedLine[] = rawLines.map((text, idx) => ({

@@ -279,9 +279,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    playbackEpochRef.current += 1;
-    mediaPlayer.stop();
-    setIsSpeaking(false);
+    if (phase !== "scan") {
+      stopAllAudio();
+    }
   }, [phase]);
 
   useEffect(() => {
@@ -753,7 +753,20 @@ export function App() {
   const busyLoaderOverlay = busy ? (
     <div className="busy-loader-overlay" role="status" aria-live="polite">
       <MedicineMagnifierLoader mode={loaderMode} />
-      <p className="busy-loader-text">{t("loaderText")}</p>
+      <div className="captured-pill">
+        {previewImageUri ? (
+          <img src={previewImageUri} alt="" className="captured-thumb-img" />
+        ) : (
+          <div className="captured-thumb-fallback" aria-hidden="true">
+            {loaderMode === "prescription" ? (
+              <FileText size={18} strokeWidth={2.2} />
+            ) : (
+              <Pill size={18} strokeWidth={2.2} />
+            )}
+          </div>
+        )}
+        <span className="captured-meta">{t("loaderText")}</span>
+      </div>
     </div>
   ) : null;
 

@@ -137,7 +137,7 @@ function enhanceDocumentCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
   const totalPixels = data.length / 4;
   if (totalPixels === 0) return canvas;
 
-  // Sample luma to estimate paper white point under current lighting
+  // Estimate dark ink & paper levels conservatively so faint blue/black pen ink is NEVER washed out
   const step = Math.max(1, Math.floor(totalPixels / 2500));
   const samples: number[] = [];
   for (let i = 0; i < totalPixels; i += step) {
@@ -145,16 +145,16 @@ function enhanceDocumentCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
     samples.push((data[p]! * 3 + data[p + 1]! * 6 + data[p + 2]!) / 10);
   }
   samples.sort((a, b) => a - b);
-  const paperWhite = Math.max(150, samples[Math.floor(samples.length * 0.88)] ?? 215);
-  const inkFloor = Math.min(75, samples[Math.floor(samples.length * 0.08)] ?? 40);
-  const span = Math.max(40, paperWhite - inkFloor);
+  const paperWhite = Math.max(205, samples[Math.floor(samples.length * 0.94)] ?? 235);
+  const inkFloor = Math.min(55, samples[Math.floor(samples.length * 0.05)] ?? 25);
+  const span = Math.max(120, paperWhite - inkFloor);
 
   for (let i = 0; i < data.length; i += 4) {
     for (let c = 0; c < 3; c++) {
       const v = data[i + c]!;
-      const norm = (v - inkFloor) / span;
-      // Gentle S-curve: deepens ink strokes while lifting paper background
-      const curved = norm <= 0 ? 0 : norm >= 1 ? 1 : norm < 0.5 ? 0.88 * norm : 1 - Math.pow(1 - norm, 1.35);
+      const norm = Math.max(0, Math.min(1, (v - inkFloor) / span));
+      // Mild ink-preserving contrast: darken dark/mid ink strokes slightly, keep paper natural
+      const curved = norm < 0.58 ? norm * 0.85 : 0.493 + (norm - 0.58) * 1.207;
       data[i + c] = Math.max(0, Math.min(255, Math.round(curved * 255)));
     }
   }

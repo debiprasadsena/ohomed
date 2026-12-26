@@ -10144,6 +10144,26 @@ function normalizeStrengthText(value) {
     return `${clean}mg`;
   }).replace(/(\d+(?:\.\d+)?)\s*(?:milligrams|milligram|mg)\b/gi, "$1mg").replace(/(\d+(?:\.\d+)?)\s*(?:milliliters|millilitre|ml)\b/gi, "$1ml").replace(/[^a-z0-9.]/g, "");
 }
+function extractStrengthTokens(raw) {
+  const normalized = raw.toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(?:gm|gms|grams|gram|g)\b/gi, (_, n) => `${Math.round(Number(n) * 1e3)}mg`).replace(/(\d+(?:\.\d+)?)\s*(?:mcg|ug|micrograms|microgram)\b/gi, (_, n) => `${Number(n) / 1e3}mg`).replace(/(\d+(?:\.\d+)?)\s*(?:milligrams|milligram|mg)\b/gi, "$1mg").replace(/(\d+(?:\.\d+)?)\s*(?:milliliters|millilitre|ml)\b/gi, "$1ml");
+  const matches = normalized.match(/\d+(?:\.\d+)?\s*(?:mg|ml|iu|%)/gi) ?? [];
+  return Array.from(new Set(matches.map((m) => m.replace(/\s+/g, "").toLowerCase())));
+}
+function strengthsMatch(extracted, expected) {
+  const extTokens = extractStrengthTokens(extracted);
+  const expTokens = extractStrengthTokens(expected);
+  if (extTokens.length > 0 && expTokens.length > 0) {
+    return extTokens.every((tok) => expTokens.includes(tok));
+  }
+  const extNorm = normalizeStrengthText(extracted);
+  const expNorm = normalizeStrengthText(expected);
+  return Boolean(extNorm && expNorm && (expNorm.includes(extNorm) || extNorm.includes(expNorm)));
+}
+function stripStrengthFromIngredient(raw) {
+  return normalizeText(
+    raw.replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi, "").replace(/\b(?:ip|bp|usp|w\/w|w\/v)\b/gi, "")
+  );
+}
 function getAllCatalogueItems() {
   return [
     ...Object.values(REAL_MEDICINE_CATALOGUE),
@@ -10251,35 +10271,46 @@ function matchTextToCatalogue(queryText) {
 }
 function matchExtractedFieldsToCatalogue(extracted) {
   const brandNorm = normalizeText(extracted.brandName ?? "");
-  const strengthNorm = normalizeStrengthText(extracted.strength ?? "");
+  const rawStrength = extracted.strength?.trim() || extractStrengthTokens(
+    `${extracted.ingredients?.join(" ") ?? ""} ${extracted.rawText ?? ""}`
+  ).join(" ");
   if (!brandNorm && (!extracted.ingredients || extracted.ingredients.length === 0)) {
     return [];
   }
+  const cleanedIngredients = (extracted.ingredients ?? []).map((ing) => stripStrengthFromIngredient(ing)).filter((ing) => ing.length > 2);
   const allItems = getAllCatalogueItems();
-  return allItems.filter((item) => {
+  const scored = [];
+  for (const item of allItems) {
     const itemBrandNorm = normalizeText(item.product.brandName);
     const aliasMatch = item.aliases?.some((a) => {
       const aNorm = normalizeText(a);
       return aNorm.length > 0 && (aNorm.includes(brandNorm) || brandNorm.includes(aNorm));
     }) ?? false;
-    const brandMatch = brandNorm.length > 0 && (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
-    const ingredientMatch = extracted.ingredients?.some((ing) => {
-      const ingNorm = normalizeText(ing);
-      return ingNorm.length > 2 && item.product.genericIngredients.some((gi) => {
+    const exactBrandMatch = brandNorm.length > 0 && (itemBrandNorm === brandNorm || aliasMatch);
+    const partialBrandMatch = brandNorm.length > 0 && (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
+    let matchedIngCount = 0;
+    for (const ingNorm of cleanedIngredients) {
+      const hit = item.product.genericIngredients.some((gi) => {
         const giNorm = normalizeText(gi.name);
         return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
       });
-    }) ?? false;
-    if (!brandMatch && !ingredientMatch) return false;
-    if (strengthNorm && !normalizeStrengthText(item.expectedStrength).includes(strengthNorm)) {
-      return false;
+      if (hit) matchedIngCount++;
     }
-    return true;
-  }).sort((a, b) => {
-    const aBrand = normalizeText(a.product.brandName).includes(brandNorm) ? 1 : 0;
-    const bBrand = normalizeText(b.product.brandName).includes(brandNorm) ? 1 : 0;
-    return bBrand - aBrand;
-  });
+    if (!partialBrandMatch && matchedIngCount === 0) continue;
+    if (rawStrength && !strengthsMatch(rawStrength, item.expectedStrength)) {
+      continue;
+    }
+    let score = 0;
+    if (exactBrandMatch) score += 10;
+    else if (partialBrandMatch) score += 6;
+    score += matchedIngCount * 3;
+    if (rawStrength) score += 2;
+    if (cleanedIngredients.length > 0 && matchedIngCount === item.product.genericIngredients.length) {
+      score += 2;
+    }
+    scored.push({ item, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.item);
 }
 function toPersonalPrescriptionPanel(rx) {
   if (!rx) {
@@ -10321,14 +10352,14 @@ function normalizeFormForCompare(raw) {
 }
 function matchesCompositionStrengthAndForm(matched, extracted) {
   if (!extracted) return true;
-  if (!extracted.strength?.trim()) return false;
-  const extStrength = normalizeStrengthText(extracted.strength);
-  const expStrength = normalizeStrengthText(matched.expectedStrength);
-  const strengthMatches = expStrength.includes(extStrength) || extStrength.includes(expStrength);
-  if (!strengthMatches) return false;
+  const effectiveStrength = extracted.strength?.trim() || extractStrengthTokens(
+    `${extracted.ingredients?.join(" ") ?? ""} ${extracted.rawText ?? ""}`
+  ).join(" ");
+  if (!effectiveStrength) return false;
+  if (!strengthsMatch(effectiveStrength, matched.expectedStrength)) return false;
   if (extracted.ingredients && extracted.ingredients.length > 0) {
     const ingMatch = extracted.ingredients.some((extIng) => {
-      const extNorm = extIng.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const extNorm = extIng.toLowerCase().replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi, "").replace(/[^a-z0-9]/g, "");
       return extNorm.length > 2 && matched.product.genericIngredients.some((gi) => {
         const giNorm = gi.name.toLowerCase().replace(/[^a-z0-9]/g, "");
         return giNorm.includes(extNorm) || extNorm.includes(giNorm);
@@ -10552,6 +10583,21 @@ function evaluateScan(input) {
             offerPharmacistHelp: true
           });
         }
+        const directPicked = getAllCatalogueItems().find(
+          (i) => i.id === latestAnswer2.answerValue && i.labelStatus === "current"
+        );
+        if (directPicked) {
+          const allMatch = matchesCompositionStrengthAndForm(directPicked, input.extractedPack);
+          return {
+            scanId: input.scanId,
+            status: "identified",
+            revision: input.revision,
+            product: directPicked.product,
+            learn: directPicked.learn,
+            personalPrescription: toPersonalPrescriptionPanel(void 0),
+            nonPrescription: allMatch ? directPicked.nonPrescription : { applicable: false }
+          };
+        }
         const ranked = rankCandidatesByFragmentsAndClues({
           fragments: input.extractedPack.partialFragments,
           strength: input.extractedPack.strength,
@@ -10625,7 +10671,10 @@ function evaluateScan(input) {
   }
   const activeCandidates = candidates.filter((c) => c.labelStatus === "current");
   const isRealPhotoScan = Boolean(input.extractedPack) && !input.sampleId && activeCandidates.some((c) => !FICTIONAL_CATALOGUE[c.id]);
-  if (isRealPhotoScan && !input.extractedPack?.strength?.trim()) {
+  const extractedStrengthText = input.extractedPack?.strength?.trim() || extractStrengthTokens(
+    `${input.extractedPack?.ingredients?.join(" ") ?? ""} ${input.extractedPack?.rawText ?? ""}`
+  ).join(" ");
+  if (isRealPhotoScan && !extractedStrengthText) {
     if (input.answers.length === 0) {
       return {
         scanId: input.scanId,
@@ -10731,13 +10780,6 @@ function evaluateScan(input) {
       nextUsefulAction: "Stop and ask a pharmacist or doctor to check both the pack and the prescription.",
       offerPharmacistHelp: true
     });
-  }
-  if (!input.sampleId && !matched.nonPrescription.applicable && input.hasPrescription === void 0) {
-    return {
-      scanId: input.scanId,
-      status: "needs_prescription",
-      revision: input.revision
-    };
   }
   const rxId = input.prescriptionSampleId ?? scenario?.prescriptionId;
   const rx = rxId ? FICTIONAL_PRESCRIPTIONS[rxId] : void 0;
@@ -10997,7 +11039,7 @@ async function parseWithDocumentAi(params) {
     const created = await createRes.json();
     const jobId = created.job_id;
     if (!jobId) return null;
-    const deadline = Date.now() + 12e3;
+    const deadline = Date.now() + 8e3;
     let status = "pending";
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 550));
@@ -11106,7 +11148,7 @@ var sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: params.scanMode === "prescription" ? `Carefully inspect this image. If it is NOT a doctor's prescription (handwritten or printed), return JSON only: {"notMedicine": true, "lines": ["NOT_MEDICINE"]}. Otherwise, read all visible medicine names, strengths, doses, frequencies, and instructions, and return JSON only: {"isPrescription": true, "prescriptionSummary": "concise list of medicines, strengths, and doses", "lines": ["line 1", ...]}. Do not guess anything not printed.` : `Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {"isPrescription": true, "prescriptionSummary": "concise list of medicines, strengths, and doses", "lines": ["line 1", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {"brandName": string|null, "strength": string|null, "formulation": string|null, "ingredients": string[], "partialFragments": string[], "frontSideOnly": boolean, "lines": ["line 1", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {"notMedicine": true, "lines": ["NOT_MEDICINE"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.`
+                  text: params.scanMode === "prescription" ? 'Carefully read this prescription photo (handwritten or printed). Even if the handwriting is faint, slanted, or partially cut, transcribe every visible medicine name, strength (mg/mcg/ml), and dosing shorthand (Tab., Cap., OD, BD, TDS, SOS, HS, 1-0-1, BF, AF, days) into plain text. Return JSON only: {"isPrescription": true, "prescriptionSummary": "concise list of medicines, strengths, and doses", "lines": ["line 1", ...]}. ONLY return {"notMedicine": true, "lines": ["NOT_MEDICINE"]} if there is clearly NO paper, document, handwriting, or medical text anywhere in the photo. Do not guess anything not printed.' : `Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {"isPrescription": true, "prescriptionSummary": "concise list of medicines, strengths, and doses", "lines": ["line 1", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), all strength numbers (e.g. "650 mg" or "100 mg / 325 mg / 15 mg"), dosage form, and generic ingredients, and return JSON only: {"brandName": string|null, "strength": string|null, "formulation": string|null, "ingredients": string[], "partialFragments": string[], "frontSideOnly": boolean, "lines": ["line 1", ...]}. Set frontSideOnly=true ONLY if there are NO readable brand words, NO ingredients, and NO strengths anywhere on the strip. ONLY return {"notMedicine": true, "lines": ["NOT_MEDICINE"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.`
                 },
                 {
                   type: "image_url",
@@ -11133,7 +11175,13 @@ var sarvamClient = {
         rawLines = parsed.lines.filter((x) => typeof x === "string" && x.trim().length > 0);
       }
       const isNotMed = Boolean(parsed.notMedicine) || rawLines.some((l) => /NOT_MEDICINE/i.test(l));
-      const isFrontOnly = Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l));
+      const ingredientsList = Array.isArray(parsed.ingredients) ? parsed.ingredients.filter((x) => typeof x === "string" && x.trim().length > 0) : void 0;
+      const fallbackStrengths = `${parsed.strength ?? ""} ${(ingredientsList ?? []).join(" ")} ${rawLines.join(" ")}`.match(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi);
+      const resolvedStrength = parsed.strength?.trim() || (fallbackStrengths && fallbackStrengths.length > 0 ? Array.from(new Set(fallbackStrengths.map((s) => s.trim()))).join(" / ") : void 0);
+      const hasReadableEvidence = Boolean(
+        parsed.brandName?.trim() || ingredientsList && ingredientsList.length > 0 || resolvedStrength
+      );
+      const isFrontOnly = !hasReadableEvidence && (Boolean(parsed.frontSideOnly) || rawLines.some((l) => /FRONT_SIDE_ONLY/i.test(l)));
       const partialFragments = Array.isArray(parsed.partialFragments) ? parsed.partialFragments.filter((x) => typeof x === "string" && x.trim().length >= 2) : void 0;
       const isPrescriptionMode = params.scanMode === "prescription";
       const rxSummary = parsed.prescriptionSummary?.trim() || (rawLines.length > 0 ? rawLines.join(", ") : void 0);
@@ -11142,9 +11190,9 @@ var sarvamClient = {
       const isPrescription = !isNotMedFinal && (Boolean(parsed.isPrescription) || isPrescriptionMode);
       extracted = {
         brandName: parsed.brandName ?? void 0,
-        strength: parsed.strength ?? void 0,
+        strength: resolvedStrength,
         formulation: parsed.formulation ?? void 0,
-        ingredients: Array.isArray(parsed.ingredients) ? parsed.ingredients.filter((x) => typeof x === "string") : void 0,
+        ingredients: ingredientsList,
         partialFragments,
         evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
         rawText: rawLines.join(" "),
@@ -11153,8 +11201,31 @@ var sarvamClient = {
         isPrescription,
         prescriptionSummary: isPrescription ? rxSummary : void 0
       };
+      if (isPrescriptionMode && (!extracted || extracted.notMedicine)) {
+        const fallbackLines = rawLines.filter((l) => !/NOT_MEDICINE/i.test(l));
+        if (fallbackLines.length > 0) {
+          const summary = fallbackLines.join(", ");
+          extracted = {
+            evidenceLineIds: fallbackLines.map((_, idx) => `L${idx + 1}`),
+            rawText: summary,
+            isPrescription: true,
+            notMedicine: false,
+            prescriptionSummary: summary
+          };
+        }
+      }
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (params.scanMode === "prescription" && rawLines.length > 0 && !/NOT_MEDICINE/i.test(raw)) {
+        const summary = rawLines.join(", ");
+        extracted = {
+          evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
+          rawText: summary,
+          isPrescription: true,
+          notMedicine: false,
+          prescriptionSummary: summary
+        };
+      }
     }
     const lines = rawLines.map((text, idx) => ({
       lineId: `L${idx + 1}`,

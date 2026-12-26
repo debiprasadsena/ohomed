@@ -321,4 +321,72 @@ describe("evaluateScan safety rules", () => {
     });
     expect(ranked[0]?.item.id).toBe("electral-ors");
   });
+
+  it("matches multi-ingredient FDC backside scans (Zerodol-SP) even with reordered strengths or rawText strength fallback", () => {
+    const reordered = evaluateScan({
+      scanId: "scan-zerodol-sp-1",
+      extractedPack: {
+        brandName: "Zerodol-SP",
+        strength: "100 mg / 15 mg / 325 mg",
+        formulation: "Tablet",
+        ingredients: ["Aceclofenac 100 mg", "Serratiopeptidase 15 mg", "Paracetamol 325 mg"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(reordered.status).toBe("needs_clarification");
+    expect(reordered.question?.id).toBe("q-confirm-medicine");
+    expect(reordered.question?.options[0]?.value).toBe("zerodol-sp");
+
+    const rawTextFallback = evaluateScan({
+      scanId: "scan-zerodol-sp-2",
+      extractedPack: {
+        brandName: "Zerodol-SP",
+        formulation: "Tablet",
+        ingredients: ["Aceclofenac", "Serratiopeptidase", "Paracetamol"],
+        rawText: "Aceclofenac 100 mg, Serratiopeptidase 15 mg & Paracetamol 325 mg Tablets Zerodol-SP",
+        evidenceLineIds: ["L1"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(rawTextFallback.status).toBe("needs_clarification");
+    expect(rawTextFallback.question?.id).toBe("q-confirm-medicine");
+    expect(rawTextFallback.question?.options[0]?.value).toBe("zerodol-sp");
+
+    const confirmed = evaluateScan({
+      scanId: "scan-zerodol-sp-2",
+      extractedPack: {
+        brandName: "Zerodol-SP",
+        formulation: "Tablet",
+        ingredients: ["Aceclofenac", "Serratiopeptidase", "Paracetamol"],
+        rawText: "Aceclofenac 100 mg, Serratiopeptidase 15 mg & Paracetamol 325 mg Tablets Zerodol-SP",
+        evidenceLineIds: ["L1"],
+      },
+      revision: 2,
+      answers: [{ questionId: "q-confirm-medicine", answerValue: "zerodol-sp" }],
+    });
+    expect(confirmed.status).toBe("identified");
+    expect(confirmed.product?.productId).toBe("zerodol-sp");
+    expect(confirmed.nonPrescription?.applicable).toBe(false);
+  });
+
+  it("identifies a medicine directly when user taps an option from q-partial-pick-medicine", () => {
+    const picked = evaluateScan({
+      scanId: "scan-partial-pick",
+      hasPrescription: false,
+      extractedPack: {
+        partialFragments: ["PAN"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 3,
+      answers: [
+        { questionId: "q-partial-medicine-clue", answerValue: "acidity pan 40 omez" },
+        { questionId: "q-partial-pick-medicine", answerValue: "pan-40" },
+      ],
+    });
+    expect(picked.status).toBe("identified");
+    expect(picked.product?.productId).toBe("pan-40");
+  });
 });

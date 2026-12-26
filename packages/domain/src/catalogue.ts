@@ -259,6 +259,44 @@ export function normalizeStrengthText(value: string): string {
     .replace(/[^a-z0-9.]/g, "");
 }
 
+/**
+ * Extracts normalized strength tokens (e.g. ["100mg", "15mg", "325mg"])
+ * from a strength string or raw OCR text, handling g->mg and mcg->mg.
+ */
+export function extractStrengthTokens(raw: string): string[] {
+  const normalized = raw
+    .toLowerCase()
+    .replace(/(\d+(?:\.\d+)?)\s*(?:gm|gms|grams|gram|g)\b/gi, (_, n) => `${Math.round(Number(n) * 1000)}mg`)
+    .replace(/(\d+(?:\.\d+)?)\s*(?:mcg|ug|micrograms|microgram)\b/gi, (_, n) => `${Number(n) / 1000}mg`)
+    .replace(/(\d+(?:\.\d+)?)\s*(?:milligrams|milligram|mg)\b/gi, "$1mg")
+    .replace(/(\d+(?:\.\d+)?)\s*(?:milliliters|millilitre|ml)\b/gi, "$1ml");
+  const matches = normalized.match(/\d+(?:\.\d+)?\s*(?:mg|ml|iu|%)/gi) ?? [];
+  return Array.from(new Set(matches.map((m) => m.replace(/\s+/g, "").toLowerCase())));
+}
+
+/**
+ * Order-independent strength comparison for single and multi-ingredient FDCs.
+ * E.g. "100 mg / 15 mg / 325 mg" matches "100 mg / 325 mg / 15 mg".
+ */
+export function strengthsMatch(extracted: string, expected: string): boolean {
+  const extTokens = extractStrengthTokens(extracted);
+  const expTokens = extractStrengthTokens(expected);
+  if (extTokens.length > 0 && expTokens.length > 0) {
+    return extTokens.every((tok) => expTokens.includes(tok));
+  }
+  const extNorm = normalizeStrengthText(extracted);
+  const expNorm = normalizeStrengthText(expected);
+  return Boolean(extNorm && expNorm && (expNorm.includes(extNorm) || extNorm.includes(expNorm)));
+}
+
+function stripStrengthFromIngredient(raw: string): string {
+  return normalizeText(
+    raw
+      .replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|iu|%)\b/gi, "")
+      .replace(/\b(?:ip|bp|usp|w\/w|w\/v)\b/gi, "")
+  );
+}
+
 export function getAllCatalogueItems(): CatalogueItem[] {
   return [
     ...Object.values(REAL_MEDICINE_CATALOGUE),
@@ -415,48 +453,67 @@ export function matchExtractedFieldsToCatalogue(
   extracted: ExtractedPackFields
 ): CatalogueItem[] {
   const brandNorm = normalizeText(extracted.brandName ?? "");
-  const strengthNorm = normalizeStrengthText(extracted.strength ?? "");
+  const rawStrength =
+    extracted.strength?.trim() ||
+    extractStrengthTokens(
+      `${extracted.ingredients?.join(" ") ?? ""} ${extracted.rawText ?? ""}`
+    ).join(" ");
 
   if (!brandNorm && (!extracted.ingredients || extracted.ingredients.length === 0)) {
     return [];
   }
 
+  const cleanedIngredients = (extracted.ingredients ?? [])
+    .map((ing) => stripStrengthFromIngredient(ing))
+    .filter((ing) => ing.length > 2);
+
   const allItems = getAllCatalogueItems();
 
-  return allItems
-    .filter((item) => {
-      const itemBrandNorm = normalizeText(item.product.brandName);
-      const aliasMatch =
-        item.aliases?.some((a) => {
-          const aNorm = normalizeText(a);
-          return aNorm.length > 0 && (aNorm.includes(brandNorm) || brandNorm.includes(aNorm));
-        }) ?? false;
-      const brandMatch =
-        brandNorm.length > 0 &&
-        (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
-      const ingredientMatch =
-        extracted.ingredients?.some((ing) => {
-          const ingNorm = normalizeText(ing);
-          return (
-            ingNorm.length > 2 &&
-            item.product.genericIngredients.some((gi) => {
-              const giNorm = normalizeText(gi.name);
-              return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
-            })
-          );
-        }) ?? false;
+  const scored: Array<{ item: CatalogueItem; score: number }> = [];
 
-      if (!brandMatch && !ingredientMatch) return false;
-      if (strengthNorm && !normalizeStrengthText(item.expectedStrength).includes(strengthNorm)) {
-        return false;
-      }
-      return true;
-    })
-    .sort((a, b) => {
-      const aBrand = normalizeText(a.product.brandName).includes(brandNorm) ? 1 : 0;
-      const bBrand = normalizeText(b.product.brandName).includes(brandNorm) ? 1 : 0;
-      return bBrand - aBrand;
-    });
+  for (const item of allItems) {
+    const itemBrandNorm = normalizeText(item.product.brandName);
+    const aliasMatch =
+      item.aliases?.some((a) => {
+        const aNorm = normalizeText(a);
+        return aNorm.length > 0 && (aNorm.includes(brandNorm) || brandNorm.includes(aNorm));
+      }) ?? false;
+    const exactBrandMatch =
+      brandNorm.length > 0 && (itemBrandNorm === brandNorm || aliasMatch);
+    const partialBrandMatch =
+      brandNorm.length > 0 &&
+      (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
+
+    let matchedIngCount = 0;
+    for (const ingNorm of cleanedIngredients) {
+      const hit = item.product.genericIngredients.some((gi) => {
+        const giNorm = normalizeText(gi.name);
+        return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
+      });
+      if (hit) matchedIngCount++;
+    }
+
+    if (!partialBrandMatch && matchedIngCount === 0) continue;
+    if (rawStrength && !strengthsMatch(rawStrength, item.expectedStrength)) {
+      continue;
+    }
+
+    let score = 0;
+    if (exactBrandMatch) score += 10;
+    else if (partialBrandMatch) score += 6;
+    score += matchedIngCount * 3;
+    if (rawStrength) score += 2;
+    if (
+      cleanedIngredients.length > 0 &&
+      matchedIngCount === item.product.genericIngredients.length
+    ) {
+      score += 2;
+    }
+
+    scored.push({ item, score });
+  }
+
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.item);
 }
 
 export function toPersonalPrescriptionPanel(
