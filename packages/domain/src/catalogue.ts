@@ -4,6 +4,12 @@ import type {
   PersonalPrescriptionPanel,
   ProductFactPanel,
 } from "@ohomed/contracts";
+import {
+  buildMonographKey,
+  REAL_MONOGRAPHS,
+  type MonographEntry,
+  type MonographIngredient,
+} from "./monographs";
 import { REAL_MEDICINE_CATALOGUE } from "./real-catalogue";
 
 export interface CatalogueItem {
@@ -14,6 +20,9 @@ export interface CatalogueItem {
   nonPrescription: NonPrescriptionPanel;
   expectedStrength: string;
   expectedFormulation: string;
+  symptomTags?: string[];
+  aliases?: string[];
+  packColor?: string;
 }
 
 export interface FictionalPrescription {
@@ -233,6 +242,23 @@ function normalizeText(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+export function normalizeStrengthText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/(\d+(?:\.\d+)?)\s*(?:gm|gms|grams|gram|g)\b/gi, (_, num) => {
+      const mg = Math.round(Number(num) * 1000);
+      return `${mg}mg`;
+    })
+    .replace(/(\d+(?:\.\d+)?)\s*(?:mcg|ug|micrograms|microgram)\b/gi, (_, num) => {
+      const mg = Number(num) / 1000;
+      const clean = Number.isInteger(mg) ? String(mg) : String(Number(mg.toFixed(3)));
+      return `${clean}mg`;
+    })
+    .replace(/(\d+(?:\.\d+)?)\s*(?:milligrams|milligram|mg)\b/gi, "$1mg")
+    .replace(/(\d+(?:\.\d+)?)\s*(?:milliliters|millilitre|ml)\b/gi, "$1ml")
+    .replace(/[^a-z0-9.]/g, "");
+}
+
 export function getAllCatalogueItems(): CatalogueItem[] {
   return [
     ...Object.values(REAL_MEDICINE_CATALOGUE),
@@ -250,6 +276,18 @@ const SYMPTOM_GROUPS: Array<{ pattern: RegExp; ids: string[] }> = [
   { pattern: /(bp|blood\s*pressure|hypertension)/i, ids: ["telma-40"] },
   { pattern: /(calcium|bone|vitamin|weakness|joint\s*strength)/i, ids: ["shelcal-500"] },
 ];
+
+/**
+ * Looks up a Layer 2 ingredient monograph directly by composition + form,
+ * enabling fallback guidance for uncatalogued regional brands.
+ */
+export function findMonographByComposition(
+  ingredients: MonographIngredient[],
+  formulation: string
+): MonographEntry | undefined {
+  const key = buildMonographKey(ingredients, formulation);
+  return REAL_MONOGRAPHS[key];
+}
 
 /**
  * Scored in-memory RAG retriever combining half-word strip fragments,
@@ -287,13 +325,18 @@ export function rankCandidatesByFragmentsAndClues(params: {
   for (const item of allItems) {
     let score = 0;
     const brandNorm = normalizeText(item.product.brandName);
+    const aliasNorms = (item.aliases ?? []).map((a) => normalizeText(a));
     const ingNorms = item.product.genericIngredients.map((g) => normalizeText(g.name));
     const usesNorm = normalizeText(item.learn.commonUses.join(" "));
 
     for (const tok of fragmentTokens) {
-      if (brandNorm === tok || ingNorms.some((g) => g === tok)) {
+      if (brandNorm === tok || aliasNorms.includes(tok) || ingNorms.some((g) => g === tok)) {
         score += 6;
-      } else if (brandNorm.includes(tok) || ingNorms.some((g) => g.includes(tok))) {
+      } else if (
+        brandNorm.includes(tok) ||
+        aliasNorms.some((a) => a.includes(tok)) ||
+        ingNorms.some((g) => g.includes(tok))
+      ) {
         score += 4;
       } else if (tok.length >= 4 && usesNorm.includes(tok)) {
         score += 2;
@@ -307,9 +350,15 @@ export function rankCandidatesByFragmentsAndClues(params: {
     }
 
     if (rawQuery) {
-      for (const grp of SYMPTOM_GROUPS) {
-        if (grp.pattern.test(rawQuery) && grp.ids.includes(item.id)) {
-          score += 3;
+      // Score against dynamic per-monograph symptom tags
+      const tagMatched = (item.symptomTags ?? []).some((tag) => rawQuery.includes(tag.toLowerCase()));
+      if (tagMatched) {
+        score += 3;
+      } else {
+        for (const grp of SYMPTOM_GROUPS) {
+          if (grp.pattern.test(rawQuery) && grp.ids.includes(item.id)) {
+            score += 3;
+          }
         }
       }
     }
@@ -366,7 +415,7 @@ export function matchExtractedFieldsToCatalogue(
   extracted: ExtractedPackFields
 ): CatalogueItem[] {
   const brandNorm = normalizeText(extracted.brandName ?? "");
-  const strengthNorm = normalizeText(extracted.strength ?? "");
+  const strengthNorm = normalizeStrengthText(extracted.strength ?? "");
 
   if (!brandNorm && (!extracted.ingredients || extracted.ingredients.length === 0)) {
     return [];
@@ -374,29 +423,40 @@ export function matchExtractedFieldsToCatalogue(
 
   const allItems = getAllCatalogueItems();
 
-  return allItems.filter((item) => {
-    const itemBrandNorm = normalizeText(item.product.brandName);
-    const brandMatch =
-      brandNorm.length > 0 &&
-      (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm));
-    const ingredientMatch =
-      extracted.ingredients?.some((ing) => {
-        const ingNorm = normalizeText(ing);
-        return (
-          ingNorm.length > 2 &&
-          item.product.genericIngredients.some((gi) => {
-            const giNorm = normalizeText(gi.name);
-            return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
-          })
-        );
-      }) ?? false;
+  return allItems
+    .filter((item) => {
+      const itemBrandNorm = normalizeText(item.product.brandName);
+      const aliasMatch =
+        item.aliases?.some((a) => {
+          const aNorm = normalizeText(a);
+          return aNorm.length > 0 && (aNorm.includes(brandNorm) || brandNorm.includes(aNorm));
+        }) ?? false;
+      const brandMatch =
+        brandNorm.length > 0 &&
+        (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
+      const ingredientMatch =
+        extracted.ingredients?.some((ing) => {
+          const ingNorm = normalizeText(ing);
+          return (
+            ingNorm.length > 2 &&
+            item.product.genericIngredients.some((gi) => {
+              const giNorm = normalizeText(gi.name);
+              return giNorm.includes(ingNorm) || ingNorm.includes(giNorm);
+            })
+          );
+        }) ?? false;
 
-    if (!brandMatch && !ingredientMatch) return false;
-    if (strengthNorm && !normalizeText(item.expectedStrength).includes(strengthNorm)) {
-      return false;
-    }
-    return true;
-  });
+      if (!brandMatch && !ingredientMatch) return false;
+      if (strengthNorm && !normalizeStrengthText(item.expectedStrength).includes(strengthNorm)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const aBrand = normalizeText(a.product.brandName).includes(brandNorm) ? 1 : 0;
+      const bBrand = normalizeText(b.product.brandName).includes(brandNorm) ? 1 : 0;
+      return bBrand - aBrand;
+    });
 }
 
 export function toPersonalPrescriptionPanel(

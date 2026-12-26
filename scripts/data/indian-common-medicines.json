@@ -1,0 +1,2360 @@
+{
+  "monographs": [
+    {
+      "genericIngredients": [{ "name": "Aceclofenac", "strength": "100 mg" }],
+      "expectedStrength": "100 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "joint", "back", "arthritis", "swelling", "soojan"],
+      "learn": {
+        "commonUses": ["Relieves joint pain, arthritis, back pain, and inflammation."],
+        "precautions": [
+          "Take after food to reduce stomach irritation.",
+          "Avoid if you have stomach ulcers, severe kidney/liver disease, or are in late pregnancy."
+        ],
+        "sideEffects": ["Mild acidity, nausea, or dizziness."],
+        "sourceReference": "NFI / CDSCO Aceclofenac Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription pain/anti-inflammatory medicine; follow your doctor's dose.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Aceclofenac", "strength": "200 mg" }],
+      "expectedStrength": "200 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "joint", "back", "arthritis", "swelling", "soojan"],
+      "learn": {
+        "commonUses": ["Once-daily controlled-release relief for joint, back, and arthritis pain."],
+        "precautions": [
+          "Swallow whole with water after a meal; do not crush or chew.",
+          "Avoid if you have stomach ulcers or severe kidney/heart disease."
+        ],
+        "sideEffects": ["Acidity, stomach discomfort, or mild dizziness."],
+        "sourceReference": "CDSCO Aceclofenac CR 200 mg Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription controlled-release medicine; take only as prescribed.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" },
+        { "name": "Chlorzoxazone", "strength": "250 mg" }
+      ],
+      "expectedStrength": "100 mg / 325 mg / 250 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "muscle", "spasm", "back", "neck", "sprain"],
+      "learn": {
+        "commonUses": ["Relieves painful muscle spasms, stiff neck, backache, and sprains."],
+        "precautions": [
+          "May cause drowsiness; avoid driving or alcohol.",
+          "Do not combine with other paracetamol medicines; take after food."
+        ],
+        "sideEffects": ["Drowsiness, dizziness, or mild stomach upset."],
+        "sourceReference": "CDSCO Aceclofenac + Paracetamol + Chlorzoxazone Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription muscle-relaxant combination; follow your doctor's instructions.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Thiocolchicoside", "strength": "4 mg" }
+      ],
+      "expectedStrength": "100 mg / 4 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "muscle", "spasm", "back", "neck", "sprain"],
+      "learn": {
+        "commonUses": ["Treats acute back pain, neck stiffness, and painful muscle spasms."],
+        "precautions": [
+          "Take after food; may cause mild drowsiness.",
+          "Avoid during pregnancy and breastfeeding."
+        ],
+        "sideEffects": ["Drowsiness, nausea, or mild stomach discomfort."],
+        "sourceReference": "CDSCO Aceclofenac + Thiocolchicoside 4 mg Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription muscle-relaxant combination; use only for the prescribed days.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Thiocolchicoside", "strength": "8 mg" }
+      ],
+      "expectedStrength": "100 mg / 8 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "muscle", "spasm", "back", "neck", "sprain"],
+      "learn": {
+        "commonUses": ["Stronger muscle-relaxant combination for severe back or muscle spasms."],
+        "precautions": [
+          "Take after food; avoid driving if drowsy.",
+          "Avoid in pregnancy and do not exceed prescribed duration."
+        ],
+        "sideEffects": ["Drowsiness, dizziness, or mild acidity."],
+        "sourceReference": "CDSCO Aceclofenac + Thiocolchicoside 8 mg Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription muscle-relaxant combination; follow your doctor's exact dose.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Diclofenac Sodium", "strength": "50 mg" }],
+      "expectedStrength": "50 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "joint", "back", "sprain", "swelling", "soojan"],
+      "learn": {
+        "commonUses": ["Relief of joint pain, muscle ache, back pain, and swelling."],
+        "precautions": [
+          "Take after food to protect your stomach.",
+          "Avoid if you have stomach ulcers, kidney disease, or heart problems."
+        ],
+        "sideEffects": ["Stomach upset, acidity, or mild dizziness."],
+        "sourceReference": "NFI / CDSCO Diclofenac Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription pain/anti-inflammatory medicine; confirm dose with your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Diclofenac Sodium", "strength": "100 mg" }],
+      "expectedStrength": "100 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "joint", "back", "arthritis", "swelling"],
+      "learn": {
+        "commonUses": ["Sustained-release relief for joint, back, and arthritis pain."],
+        "precautions": [
+          "Swallow whole with water after a meal; do not crush or chew.",
+          "Not recommended in pregnancy or severe kidney/stomach ulcer disease."
+        ],
+        "sideEffects": ["Acidity, nausea, or stomach discomfort."],
+        "sourceReference": "NFI / CDSCO Diclofenac SR Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription medicine; follow your doctor's dosing schedule.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Nimesulide", "strength": "100 mg" }],
+      "expectedStrength": "100 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["pain", "dard", "fever", "bukhar", "tooth", "body ache"],
+      "learn": {
+        "commonUses": ["Short-term relief of acute pain and fever."],
+        "precautions": [
+          "Not for children under 12 years of age.",
+          "Do not use if you have liver disease or drink alcohol regularly."
+        ],
+        "sideEffects": ["Nausea, stomach upset, or rare liver enzyme changes."],
+        "sourceReference": "CDSCO Nimesulide Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription medicine; use only for the shortest duration advised.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Mefenamic Acid", "strength": "250 mg" },
+        { "name": "Dicyclomine", "strength": "10 mg" }
+      ],
+      "expectedStrength": "250 mg / 10 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["stomach pain", "cramps", "period pain", "pet dard", "spasm"],
+      "learn": {
+        "commonUses": ["Relief of stomach cramps, abdominal spasms, and menstrual pain."],
+        "precautions": [
+          "Take after food with plenty of water.",
+          "Avoid driving if you feel dizzy or experience blurred vision."
+        ],
+        "sideEffects": ["Dry mouth, mild dizziness, or nausea."],
+        "sourceReference": "CDSCO Mefenamic Acid + Dicyclomine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antispasmodic combination; follow your doctor's instructions.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Drotaverine", "strength": "80 mg" }],
+      "expectedStrength": "80 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["stomach pain", "cramps", "pet dard", "spasm", "period pain"],
+      "learn": {
+        "commonUses": ["Relief of smooth muscle spasms in the stomach, intestine, or urinary tract."],
+        "precautions": [
+          "Consult a doctor if you have low blood pressure or severe liver/kidney disease."
+        ],
+        "sideEffects": ["Mild nausea, headache, or dizziness."],
+        "sourceReference": "NFI Drotaverine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antispasmodic; take only as directed by a doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Paracetamol", "strength": "500 mg" },
+        { "name": "Caffeine", "strength": "50 mg" },
+        { "name": "Propyphenazone", "strength": "150 mg" }
+      ],
+      "expectedStrength": "500 mg / 50 mg / 150 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["headache", "sir dard", "migraine", "tooth", "pain"],
+      "learn": {
+        "commonUses": ["Fast relief of headache, toothache, and mild body pain."],
+        "precautions": [
+          "Do not combine with other paracetamol medicines.",
+          "Avoid taking late at night as caffeine may disturb sleep."
+        ],
+        "sideEffects": ["Mild acidity, restlessness, or nausea."],
+        "sourceReference": "CDSCO OTC Analgesic Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 tablet with water when needed. Do not take more than 3 tablets in 24 hours.",
+        "durationLimit": "Consult a doctor if headache lasts longer than 3 days.",
+        "sourceReference": "CDSCO OTC Label"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Aspirin", "strength": "325 mg" }],
+      "expectedStrength": "325 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["headache", "sir dard", "fever", "bukhar", "pain"],
+      "learn": {
+        "commonUses": ["Relief of headache, mild pain, and fever."],
+        "precautions": [
+          "Not for children or teenagers with viral fever.",
+          "Avoid if you have stomach ulcers, bleeding disorders, or take blood thinners."
+        ],
+        "sideEffects": ["Stomach irritation or acidity."],
+        "sourceReference": "CDSCO / openFDA Aspirin OTC Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 tablet dissolved in water after food every 6 hours if needed. Max 4 tablets in 24 hours.",
+        "durationLimit": "Do not use for more than 3 days without medical advice.",
+        "sourceReference": "CDSCO Standard OTC Guidance"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Ranitidine", "strength": "150 mg" }],
+      "expectedStrength": "150 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["acid", "gas", "heartburn", "stomach", "acidity", "ulcer"],
+      "learn": {
+        "commonUses": ["Reduces stomach acid to relieve heartburn and indigestion."],
+        "precautions": ["Consult a doctor if you have kidney disease or persistent stomach pain."],
+        "sideEffects": ["Mild headache or constipation."],
+        "sourceReference": "NFI Ranitidine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Confirm with your doctor or pharmacist before use.",
+        "sourceReference": "CDSCO Guidance"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Rabeprazole", "strength": "20 mg" },
+        { "name": "Domperidone", "strength": "30 mg" }
+      ],
+      "expectedStrength": "20 mg / 30 mg",
+      "expectedFormulation": "Capsule",
+      "symptomTags": ["acid", "gas", "heartburn", "stomach", "acidity", "nausea", "vomit", "reflux"],
+      "learn": {
+        "commonUses": ["Treats acid reflux, heartburn, bloating, and nausea."],
+        "precautions": [
+          "Take 30 minutes before breakfast.",
+          "Consult a doctor if you have heart rhythm issues."
+        ],
+        "sideEffects": ["Dry mouth, mild headache, or abdominal discomfort."],
+        "sourceReference": "CDSCO Rabeprazole + Domperidone Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription medicine; follow your doctor's duration.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Esomeprazole", "strength": "40 mg" }],
+      "expectedStrength": "40 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["acid", "gas", "heartburn", "stomach", "acidity", "ulcer", "reflux"],
+      "learn": {
+        "commonUses": ["Reduces excess stomach acid in GERD, ulcers, and severe acidity."],
+        "precautions": ["Take on an empty stomach before a meal."],
+        "sideEffects": ["Headache, nausea, or mild bloating."],
+        "sourceReference": "openFDA / CDSCO Esomeprazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription medicine; follow your doctor's instructions.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Ondansetron", "strength": "4 mg" }],
+      "expectedStrength": "4 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["nausea", "vomit", "ulti", "motion sickness"],
+      "learn": {
+        "commonUses": ["Prevents and stops nausea and vomiting."],
+        "precautions": ["Inform your doctor if you have heart rhythm problems or liver disease."],
+        "sideEffects": ["Mild headache, constipation, or drowsiness."],
+        "sourceReference": "openFDA / NFI Ondansetron Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription anti-emetic; use as directed by your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Domperidone", "strength": "10 mg" }],
+      "expectedStrength": "10 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["nausea", "vomit", "ulti", "bloat", "gas", "indigestion"],
+      "learn": {
+        "commonUses": ["Relieves nausea, vomiting, and fullness after meals."],
+        "precautions": [
+          "Take 15 to 30 minutes before meals.",
+          "Do not exceed recommended dose if you have heart conditions."
+        ],
+        "sideEffects": ["Dry mouth or mild stomach cramps."],
+        "sourceReference": "NFI Domperidone Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription medicine; confirm dosing with your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Loperamide", "strength": "2 mg" }],
+      "expectedStrength": "2 mg",
+      "expectedFormulation": "Capsule",
+      "symptomTags": ["diarrhea", "loose motion", "dast", "stomach"],
+      "learn": {
+        "commonUses": ["Short-term control of acute watery diarrhea."],
+        "precautions": [
+          "Do not use if there is high fever or blood in the stool.",
+          "Always drink ORS alongside to prevent dehydration."
+        ],
+        "sideEffects": ["Constipation, mild stomach cramps, or dizziness."],
+        "sourceReference": "openFDA / NFI Loperamide OTC Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "2 capsules initially, then 1 capsule after each loose stool. Max 8 capsules in 24 hours.",
+        "durationLimit": "Stop and see a doctor if diarrhea lasts more than 2 days or fever develops.",
+        "sourceReference": "CDSCO / openFDA OTC Label"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Bisacodyl", "strength": "5 mg" }],
+      "expectedStrength": "5 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["constipation", "kabz", "stomach"],
+      "learn": {
+        "commonUses": ["Overnight relief of occasional constipation."],
+        "precautions": [
+          "Swallow whole; do not take within 1 hour of milk or antacids.",
+          "Do not use daily for long periods."
+        ],
+        "sideEffects": ["Mild abdominal cramping or loose stools."],
+        "sourceReference": "openFDA / NFI Bisacodyl OTC Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 to 2 tablets at bedtime with water.",
+        "durationLimit": "Do not use for more than 5 days without consulting a doctor.",
+        "sourceReference": "CDSCO / openFDA OTC Label"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Sodium Bicarbonate", "strength": "2.91 g" },
+        { "name": "Citric Acid", "strength": "2.18 g" }
+      ],
+      "expectedStrength": "5 g sachet",
+      "expectedFormulation": "Powder",
+      "symptomTags": ["acid", "gas", "heartburn", "acidity", "indigestion", "bloat"],
+      "learn": {
+        "commonUses": ["Fast temporary relief from acidity, sour stomach, and gas."],
+        "precautions": [
+          "Dissolve completely in a glass of water before drinking.",
+          "Avoid frequent use if you have high blood pressure or kidney disease (high sodium)."
+        ],
+        "sideEffects": ["Mild belching or bloating."],
+        "sourceReference": "CDSCO OTC Antacid Powder Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "Mix 1 sachet (5 g) in a glass of cold water and drink. May repeat after 2–3 hours if needed.",
+        "durationLimit": "Do not exceed 2 sachets in 24 hours or use for more than 14 days.",
+        "sourceReference": "CDSCO Standard OTC Guidance"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Albendazole", "strength": "400 mg" }],
+      "expectedStrength": "400 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["worm", "deworm", "stomach", "keede"],
+      "learn": {
+        "commonUses": ["Treats intestinal worm infections."],
+        "precautions": [
+          "Chew or crush the tablet and take with a meal.",
+          "Avoid during pregnancy."
+        ],
+        "sideEffects": ["Mild stomach pain, nausea, or headache."],
+        "sourceReference": "WHO EML / NFI Albendazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription/program deworming dose; confirm with a doctor or ASHA worker.",
+        "sourceReference": "NFI / MoHFW Guidance"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Fexofenadine", "strength": "180 mg" }],
+      "expectedStrength": "180 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["allergy", "itching", "khujli", "rash", "hives", "sneeze"],
+      "learn": {
+        "commonUses": ["Relief of chronic skin hives, itching, and allergic rhinitis."],
+        "precautions": ["Take with water, not fruit juice (which reduces absorption)."],
+        "sideEffects": ["Usually non-drowsy; occasional mild headache."],
+        "sourceReference": "openFDA Fexofenadine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 tablet once daily with water.",
+        "durationLimit": "Consult a doctor if symptoms persist beyond 7 days.",
+        "sourceReference": "CDSCO / openFDA OTC Guidance"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Pheniramine Maleate", "strength": "25 mg" }],
+      "expectedStrength": "25 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["allergy", "sneeze", "runny", "itch", "khujli", "cold", "zukam"],
+      "learn": {
+        "commonUses": ["Relieves sneezing, runny nose, watery eyes, and skin itching."],
+        "precautions": [
+          "Causes drowsiness—do not drive or operate machinery.",
+          "Avoid alcohol while taking this medicine."
+        ],
+        "sideEffects": ["Drowsiness, dry mouth, or blurred vision."],
+        "sourceReference": "NFI Pheniramine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Confirm dose with your doctor or pharmacist.",
+        "sourceReference": "CDSCO Schedule G/H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Cefixime", "strength": "200 mg" }],
+      "expectedStrength": "200 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["antibiotic", "infection", "fever", "typhoid", "throat", "urinary"],
+      "learn": {
+        "commonUses": ["Antibiotic for bacterial throat, urinary, ear, and typhoid infections."],
+        "precautions": [
+          "Complete the full prescribed course even if fever settles.",
+          "Inform your doctor if you are allergic to cephalosporins or penicillins."
+        ],
+        "sideEffects": ["Loose stools, mild stomach upset, or nausea."],
+        "sourceReference": "NFI / CDSCO Cefixime Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antibiotic (Schedule H1); never self-medicate.",
+        "sourceReference": "CDSCO Schedule H1"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Ofloxacin", "strength": "200 mg" },
+        { "name": "Ornidazole", "strength": "500 mg" }
+      ],
+      "expectedStrength": "200 mg / 500 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["antibiotic", "diarrhea", "loose motion", "infection", "stomach"],
+      "learn": {
+        "commonUses": ["Treats mixed bacterial and protozoal stomach or intestinal infections."],
+        "precautions": [
+          "Avoid alcohol during and for 48 hours after finishing the course.",
+          "Complete the full prescribed course."
+        ],
+        "sideEffects": ["Metallic taste, nausea, or mild dizziness."],
+        "sourceReference": "CDSCO Ofloxacin + Ornidazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antibiotic combination; take only as prescribed.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Norfloxacin", "strength": "400 mg" },
+        { "name": "Tinidazole", "strength": "600 mg" }
+      ],
+      "expectedStrength": "400 mg / 600 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["antibiotic", "diarrhea", "loose motion", "infection", "stomach"],
+      "learn": {
+        "commonUses": ["Antibiotic combination for acute infectious diarrhea and dysentery."],
+        "precautions": [
+          "Avoid alcohol during treatment.",
+          "Drink plenty of fluids and ORS."
+        ],
+        "sideEffects": ["Metallic taste, nausea, or mild headache."],
+        "sourceReference": "CDSCO Norfloxacin + Tinidazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antibiotic; follow your doctor's course.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Metronidazole", "strength": "400 mg" }],
+      "expectedStrength": "400 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["antibiotic", "infection", "diarrhea", "tooth", "dental", "stomach"],
+      "learn": {
+        "commonUses": ["Treats amoebic stomach infections, dental infections, and anaerobic bacteria."],
+        "precautions": [
+          "Strictly avoid alcohol during treatment and for 48 hours afterward.",
+          "Take after food."
+        ],
+        "sideEffects": ["Metallic taste in the mouth, nausea, or dark urine."],
+        "sourceReference": "WHO EML / NFI Metronidazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antibiotic; complete the prescribed course.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Doxycycline", "strength": "100 mg" }],
+      "expectedStrength": "100 mg",
+      "expectedFormulation": "Capsule",
+      "symptomTags": ["antibiotic", "infection", "acne", "chest", "fever"],
+      "learn": {
+        "commonUses": ["Antibiotic for chest, skin, urinary, and tick-borne infections."],
+        "precautions": [
+          "Swallow with a full glass of water while sitting upright; do not lie down for 30 minutes.",
+          "Avoid in pregnancy and children under 8 years."
+        ],
+        "sideEffects": ["Sun sensitivity, mild nausea, or throat irritation if taken dry."],
+        "sourceReference": "openFDA / NFI Doxycycline Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antibiotic; follow your doctor's schedule.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Fluconazole", "strength": "150 mg" }],
+      "expectedStrength": "150 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["fungal", "infection", "itch", "khujli", "rash", "dad"],
+      "learn": {
+        "commonUses": ["Antifungal medicine for yeast and fungal skin/mucosal infections."],
+        "precautions": ["Inform your doctor if you have liver disease or take blood thinners."],
+        "sideEffects": ["Mild nausea, headache, or abdominal discomfort."],
+        "sourceReference": "openFDA / NFI Fluconazole Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription antifungal; take only as advised by your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Clotrimazole", "strength": "1% w/w" }],
+      "expectedStrength": "1% w/w",
+      "expectedFormulation": "Cream",
+      "symptomTags": ["fungal", "ringworm", "dad", "itch", "khujli", "skin", "rash"],
+      "learn": {
+        "commonUses": ["Topical antifungal cream for ringworm, athlete's foot, and skin fungal rashes."],
+        "precautions": [
+          "For external skin use only; keep away from eyes.",
+          "Continue applying for the full advised days even after itching stops."
+        ],
+        "sideEffects": ["Rare mild skin redness or stinging."],
+        "sourceReference": "openFDA / NFI Clotrimazole OTC Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General external-use guidance (not a personal prescription):",
+        "directions": "Wash and dry the affected skin, then apply a thin layer twice daily.",
+        "durationLimit": "See a doctor if the rash does not improve within 2 weeks.",
+        "sourceReference": "CDSCO / openFDA OTC Label"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Framycetin", "strength": "1% w/w" }],
+      "expectedStrength": "1% w/w",
+      "expectedFormulation": "Cream",
+      "symptomTags": ["wound", "cut", "burn", "skin", "infection", "antibiotic"],
+      "learn": {
+        "commonUses": ["Topical antibiotic cream for minor cuts, scrapes, burns, and skin infections."],
+        "precautions": ["For external use only; do not apply on deep puncture wounds or eyes."],
+        "sideEffects": ["Occasional mild local itching or irritation."],
+        "sourceReference": "CDSCO Framycetin Skin Cream Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General external-use guidance (not a personal prescription):",
+        "directions": "Clean the minor wound gently and apply a thin layer 2 to 3 times daily.",
+        "durationLimit": "See a doctor if redness, pus, or swelling worsens after 3 days.",
+        "sourceReference": "CDSCO OTC Topical Label"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Povidone-Iodine", "strength": "5% w/w" }],
+      "expectedStrength": "5% w/w",
+      "expectedFormulation": "Ointment",
+      "symptomTags": ["wound", "cut", "burn", "antiseptic", "skin", "infection"],
+      "learn": {
+        "commonUses": ["Antiseptic ointment to prevent infection in minor cuts, scrapes, and burns."],
+        "precautions": [
+          "For external use only.",
+          "Consult a doctor before prolonged use if you have thyroid problems or iodine allergy."
+        ],
+        "sideEffects": ["Temporary brown skin staining or mild stinging."],
+        "sourceReference": "NFI / openFDA Povidone-Iodine OTC Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General external-use guidance (not a personal prescription):",
+        "directions": "Apply a small amount to the cleaned area 1 to 3 times daily.",
+        "durationLimit": "Consult a doctor for deep wounds, animal bites, or serious burns.",
+        "sourceReference": "CDSCO OTC Antiseptic Label"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Ciprofloxacin", "strength": "0.3% w/v" }],
+      "expectedStrength": "0.3% w/v",
+      "expectedFormulation": "Drops",
+      "symptomTags": ["eye", "ear", "infection", "aankh", "kaan", "redness"],
+      "learn": {
+        "commonUses": ["Antibiotic drops for bacterial eye or ear infections."],
+        "precautions": [
+          "Do not touch the dropper tip to your eye, ear, or fingers.",
+          "Discard the bottle 4 weeks after opening."
+        ],
+        "sideEffects": ["Temporary mild burning or stinging after instilling."],
+        "sourceReference": "openFDA / NFI Ciprofloxacin Ophthalmic Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription eye/ear drops; use only as prescribed.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Amlodipine", "strength": "5 mg" },
+        { "name": "Atenolol", "strength": "50 mg" }
+      ],
+      "expectedStrength": "5 mg / 50 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["bp", "blood pressure", "hypertension", "heart"],
+      "learn": {
+        "commonUses": ["Controls high blood pressure and reduces heart strain."],
+        "precautions": [
+          "Do not stop taking suddenly—blood pressure can rebound.",
+          "Take at the same time every day."
+        ],
+        "sideEffects": ["Mild ankle swelling, fatigue, or slow heartbeat."],
+        "sourceReference": "NFI Amlodipine + Atenolol Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription blood pressure medicine; never skip or alter dose without a doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Amlodipine", "strength": "5 mg" }],
+      "expectedStrength": "5 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["bp", "blood pressure", "hypertension", "heart"],
+      "learn": {
+        "commonUses": ["Lowers high blood pressure and prevents chest pain (angina)."],
+        "precautions": ["Stand up slowly if you feel dizzy."],
+        "sideEffects": ["Mild ankle swelling, flushing, or headache."],
+        "sourceReference": "openFDA / WHO EML Amlodipine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription blood pressure medicine; follow your doctor's daily schedule.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Telmisartan", "strength": "40 mg" },
+        { "name": "Hydrochlorothiazide", "strength": "12.5 mg" }
+      ],
+      "expectedStrength": "40 mg / 12.5 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["bp", "blood pressure", "hypertension", "heart"],
+      "learn": {
+        "commonUses": ["Dual-action medicine to control high blood pressure."],
+        "precautions": [
+          "Avoid during pregnancy.",
+          "Take in the morning to avoid nighttime urination."
+        ],
+        "sideEffects": ["Dizziness or increased urination."],
+        "sourceReference": "openFDA / NFI Telmisartan + HCTZ Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription blood pressure medicine; take daily as directed.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Metoprolol Succinate", "strength": "50 mg" }],
+      "expectedStrength": "50 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["bp", "blood pressure", "hypertension", "heart", "palpitation"],
+      "learn": {
+        "commonUses": ["Manages high blood pressure, fast heartbeat, and heart protection."],
+        "precautions": [
+          "Swallow whole; do not stop suddenly.",
+          "Consult your doctor if you have asthma or very slow pulse."
+        ],
+        "sideEffects": ["Tiredness, cold hands/feet, or mild dizziness."],
+        "sourceReference": "openFDA Metoprolol Succinate Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription heart/BP medicine; follow your doctor's instructions.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Furosemide", "strength": "40 mg" }],
+      "expectedStrength": "40 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["swelling", "soojan", "water pill", "bp", "heart", "kidney"],
+      "learn": {
+        "commonUses": ["Removes excess fluid/swelling in heart, kidney, or liver conditions."],
+        "precautions": [
+          "Take in the morning so urination does not disturb sleep.",
+          "Regularly check electrolytes/potassium if advised by your doctor."
+        ],
+        "sideEffects": ["Frequent urination, thirst, or dizziness."],
+        "sourceReference": "openFDA / WHO EML Furosemide Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription diuretic; take only as directed by your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Clopidogrel", "strength": "75 mg" },
+        { "name": "Aspirin", "strength": "75 mg" }
+      ],
+      "expectedStrength": "75 mg / 75 mg",
+      "expectedFormulation": "Capsule",
+      "symptomTags": ["heart", "blood thinner", "clot", "stent", "stroke"],
+      "learn": {
+        "commonUses": ["Prevents blood clots in patients with heart stents, heart attack, or stroke risk."],
+        "precautions": [
+          "Do not stop without your cardiologist's advice.",
+          "Report unusual bruising, black stools, or nosebleeds immediately."
+        ],
+        "sideEffects": ["Easy bruising or mild stomach acidity."],
+        "sourceReference": "NFI Clopidogrel + Aspirin Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Critical prescription heart medicine; never stop without consulting your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Rosuvastatin", "strength": "10 mg" }],
+      "expectedStrength": "10 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["cholesterol", "heart", "lipid"],
+      "learn": {
+        "commonUses": ["Lowers bad cholesterol (LDL) and reduces heart/stroke risk."],
+        "precautions": ["Report any unexplained muscle pain or weakness to your doctor."],
+        "sideEffects": ["Mild muscle ache, headache, or stomach upset."],
+        "sourceReference": "openFDA Rosuvastatin Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription cholesterol medicine; follow your doctor's daily dose.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Sitagliptin", "strength": "50 mg" },
+        { "name": "Metformin", "strength": "500 mg" }
+      ],
+      "expectedStrength": "50 mg / 500 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["sugar", "diabetes", "glucose", "diabetic"],
+      "learn": {
+        "commonUses": ["Controls blood sugar in adults with type 2 diabetes."],
+        "precautions": [
+          "Take with meals to reduce stomach upset.",
+          "Monitor blood sugar regularly."
+        ],
+        "sideEffects": ["Mild stomach upset or headache."],
+        "sourceReference": "openFDA Sitagliptin + Metformin Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription diabetes medicine; follow your doctor's meal-time schedule.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Glimepiride", "strength": "2 mg" },
+        { "name": "Metformin", "strength": "500 mg" }
+      ],
+      "expectedStrength": "2 mg / 500 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["sugar", "diabetes", "glucose", "diabetic"],
+      "learn": {
+        "commonUses": ["Dual medicine for controlling blood sugar in type 2 diabetes."],
+        "precautions": [
+          "Take with or immediately before a meal; do not skip meals to avoid low blood sugar.",
+          "Keep glucose/sugar handy if you feel shaky or sweaty."
+        ],
+        "sideEffects": ["Low blood sugar if meals are skipped, or mild nausea."],
+        "sourceReference": "CDSCO Glimepiride + Metformin Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription diabetes medicine; follow your doctor's exact dose.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Levothyroxine", "strength": "50 mcg" }],
+      "expectedStrength": "50 mcg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["thyroid", "hypothyroid", "hormone"],
+      "learn": {
+        "commonUses": ["Replaces thyroid hormone in hypothyroidism."],
+        "precautions": [
+          "Take first thing in the morning on an empty stomach, 30–60 minutes before breakfast.",
+          "Keep a gap of 4 hours from calcium or iron tablets."
+        ],
+        "sideEffects": ["Usually well tolerated when dose is right; palpitations if dose is too high."],
+        "sourceReference": "openFDA / NFI Levothyroxine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription thyroid hormone; dose is adjusted based on TSH blood tests.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Levothyroxine", "strength": "100 mcg" }],
+      "expectedStrength": "100 mcg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["thyroid", "hypothyroid", "hormone"],
+      "learn": {
+        "commonUses": ["Replaces thyroid hormone in hypothyroidism (100 mcg strength)."],
+        "precautions": [
+          "Take on an empty stomach early morning, 30–60 minutes before tea or breakfast.",
+          "Do not take together with calcium or iron supplements."
+        ],
+        "sideEffects": ["Usually well tolerated; report racing heartbeat or restlessness."],
+        "sourceReference": "openFDA / NFI Levothyroxine Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription thyroid hormone; confirm strength carefully before taking.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Salbutamol", "strength": "4 mg" }],
+      "expectedStrength": "4 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["asthma", "breathing", "saans", "wheeze", "cough"],
+      "learn": {
+        "commonUses": ["Opens airways to relieve wheezing and breathing difficulty in asthma."],
+        "precautions": ["Inform your doctor if you have heart disease or high blood pressure."],
+        "sideEffects": ["Mild hand tremors or fast heartbeat."],
+        "sourceReference": "NFI / WHO EML Salbutamol Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription airway medicine; use only as advised by your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Salbutamol", "strength": "100 mcg" }],
+      "expectedStrength": "100 mcg / puff",
+      "expectedFormulation": "Inhaler",
+      "symptomTags": ["asthma", "breathing", "saans", "wheeze", "inhaler", "pump"],
+      "learn": {
+        "commonUses": ["Quick-relief rescue inhaler for sudden wheezing or breathlessness."],
+        "precautions": [
+          "Shake well before each puff.",
+          "Seek urgent medical help if you need rescue puffs much more often than usual."
+        ],
+        "sideEffects": ["Mild shakiness or brief fast heartbeat."],
+        "sourceReference": "NFI / openFDA Albuterol Inhaler Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription rescue inhaler; follow your asthma action plan.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Etofylline", "strength": "77 mg" },
+        { "name": "Theophylline", "strength": "23 mg" }
+      ],
+      "expectedStrength": "100 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["asthma", "breathing", "saans", "cough", "wheeze"],
+      "learn": {
+        "commonUses": ["Helps open airways in asthma and chronic breathing conditions."],
+        "precautions": ["Take after food; avoid excess caffeine."],
+        "sideEffects": ["Nausea, restlessness, or mild acidity."],
+        "sourceReference": "CDSCO Etofylline + Theophylline Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription bronchodilator; follow your doctor's dosing.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    },
+    {
+      "genericIngredients": [{ "name": "Cholecalciferol (Vitamin D3)", "strength": "60000 IU" }],
+      "expectedStrength": "60000 IU",
+      "expectedFormulation": "Capsule",
+      "symptomTags": ["vitamin d", "bone", "weakness", "calcium", "joint"],
+      "learn": {
+        "commonUses": ["Treats Vitamin D deficiency and supports bone and muscle strength."],
+        "precautions": [
+          "Usually taken ONCE A WEEK, not daily—do not take daily unless prescribed.",
+          "Take after a meal for better absorption."
+        ],
+        "sideEffects": ["Rare nausea or constipation if taken in excess."],
+        "sourceReference": "NFI Cholecalciferol 60K Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "High-dose weekly supplement; confirm weekly schedule with your doctor.",
+        "sourceReference": "CDSCO Clinical Guidance"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Ferrous Ascorbate", "strength": "100 mg" },
+        { "name": "Folic Acid", "strength": "1.5 mg" }
+      ],
+      "expectedStrength": "100 mg / 1.5 mg",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["iron", "anemia", "khoon ki kami", "weakness", "pregnancy", "hemoglobin"],
+      "learn": {
+        "commonUses": ["Treats iron deficiency anemia and supports healthy hemoglobin levels."],
+        "precautions": [
+          "Keep a 2-hour gap from tea, coffee, milk, or calcium tablets.",
+          "Dark or black stools are normal and harmless while taking iron."
+        ],
+        "sideEffects": ["Dark stools, mild constipation, or stomach heaviness."],
+        "sourceReference": "NFI Iron + Folic Acid Monograph",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Confirm duration and dose with your doctor or ASHA worker.",
+        "sourceReference": "MoHFW / NFI Guidance"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Multivitamins", "strength": "Standard" },
+        { "name": "Zinc", "strength": "22.5 mg" }
+      ],
+      "expectedStrength": "Multivitamin + Zinc",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["vitamin", "immunity", "weakness", "nutrition", "energy"],
+      "learn": {
+        "commonUses": ["Daily vitamin and zinc supplement for general nutrition and recovery."],
+        "precautions": ["Take after a meal to avoid mild stomach upset from zinc."],
+        "sideEffects": ["Usually well tolerated; rare mild nausea on an empty stomach."],
+        "sourceReference": "CDSCO Nutritional Supplement Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 tablet once daily after a meal.",
+        "durationLimit": "Consult a doctor if weakness or fatigue persists.",
+        "sourceReference": "CDSCO OTC Supplement Label"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Thiamine (B1)", "strength": "10 mg" },
+        { "name": "Pyridoxine (B6)", "strength": "3 mg" },
+        { "name": "Cyanocobalamin (B12)", "strength": "15 mcg" }
+      ],
+      "expectedStrength": "B1 / B6 / B12",
+      "expectedFormulation": "Tablet",
+      "symptomTags": ["vitamin", "nerve", "tingling", "jhunjhuni", "weakness", "b12"],
+      "learn": {
+        "commonUses": ["Supports nerve health and relieves vitamin B deficiency or tingling."],
+        "precautions": ["Do not exceed 1 tablet daily unless advised by a doctor."],
+        "sideEffects": ["Usually well tolerated; harmless bright yellow urine."],
+        "sourceReference": "CDSCO Neurotropic B-Vitamin Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "1 tablet once daily after food.",
+        "durationLimit": "Consult a doctor if numbness or tingling continues.",
+        "sourceReference": "CDSCO OTC Supplement Label"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Dextromethorphan", "strength": "10 mg" },
+        { "name": "Chlorpheniramine", "strength": "2 mg" }
+      ],
+      "expectedStrength": "10 mg / 2 mg per 5 ml",
+      "expectedFormulation": "Syrup",
+      "symptomTags": ["cough", "khansi", "dry cough", "cold", "throat"],
+      "learn": {
+        "commonUses": ["Relieves dry, irritating cough and allergic throat tickle."],
+        "precautions": [
+          "May cause drowsiness; avoid driving.",
+          "Do not give to children under 4 years without a doctor's advice."
+        ],
+        "sideEffects": ["Drowsiness or dry mouth."],
+        "sourceReference": "CDSCO / openFDA Cough Suppressant Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": true,
+        "generalLabelNote": "General adult guidance (not a personal prescription):",
+        "directions": "5 to 10 ml every 6 to 8 hours as needed. Use a measuring spoon, not a kitchen spoon.",
+        "durationLimit": "See a doctor if cough lasts more than 7 days or is accompanied by high fever.",
+        "sourceReference": "CDSCO OTC Cough Label"
+      }
+    },
+    {
+      "genericIngredients": [
+        { "name": "Ambroxol", "strength": "30 mg" },
+        { "name": "Guaifenesin", "strength": "50 mg" },
+        { "name": "Terbutaline", "strength": "1.25 mg" }
+      ],
+      "expectedStrength": "30 mg / 50 mg / 1.25 mg per 5 ml",
+      "expectedFormulation": "Syrup",
+      "symptomTags": ["cough", "khansi", "phlegm", "balgam", "chest", "mucus"],
+      "learn": {
+        "commonUses": ["Loosens thick mucus and eases wet/chesty cough."],
+        "precautions": [
+          "Drink plenty of warm water to help thin mucus.",
+          "Consult a doctor if you have heart disease or high blood pressure."
+        ],
+        "sideEffects": ["Mild hand tremors, fast heartbeat, or nausea."],
+        "sourceReference": "CDSCO Mucolytic Bronchodilator Label",
+        "revision": "in-cat-2026-02"
+      },
+      "nonPrescription": {
+        "applicable": false,
+        "generalLabelNote": "Prescription wet-cough syrup; confirm dose with your doctor.",
+        "sourceReference": "CDSCO Schedule H"
+      }
+    }
+  ],
+  "brands": [
+    {
+      "id": "pacimol-650",
+      "brandName": "Pacimol 650",
+      "ingredients": [{ "name": "Paracetamol", "strength": "650 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Pacimol 650 mg Paracetamol tablet strip",
+      "aliases": ["Pacimol", "P-650"],
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "p-650",
+      "brandName": "P-650",
+      "ingredients": [{ "name": "Paracetamol", "strength": "650 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Apex Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "P-650 Paracetamol 650 mg tablet strip",
+      "aliases": ["P650"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "pacimol-500",
+      "brandName": "Pacimol 500",
+      "ingredients": [{ "name": "Paracetamol", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Pacimol 500 mg Paracetamol tablet strip",
+      "aliases": ["P-500"],
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "crocin-650",
+      "brandName": "Crocin 650",
+      "ingredients": [{ "name": "Paracetamol", "strength": "650 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Haleon / GlaxoSmithKline",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Crocin 650 mg Paracetamol tablet strip",
+      "aliases": ["Crocin Pain Relief"],
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "febrinil-500",
+      "brandName": "Febrinil 500",
+      "ingredients": [{ "name": "Paracetamol", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Medley Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Febrinil 500 mg Paracetamol tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "sumo-l",
+      "brandName": "Sumo L 650",
+      "ingredients": [{ "name": "Paracetamol", "strength": "650 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Sumo L 650 mg Paracetamol tablet strip",
+      "aliases": ["Sumo L"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "ibugesic-plus",
+      "brandName": "Ibugesic Plus",
+      "ingredients": [
+        { "name": "Ibuprofen", "strength": "400 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Ibugesic Plus Ibuprofen + Paracetamol tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "flexon",
+      "brandName": "Flexon",
+      "ingredients": [
+        { "name": "Ibuprofen", "strength": "400 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Aristo Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Flexon Ibuprofen + Paracetamol tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "voveran-50",
+      "brandName": "Voveran 50 GE",
+      "ingredients": [{ "name": "Diclofenac Sodium", "strength": "50 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Novartis India",
+      "releaseType": "Gastro-resistant",
+      "packPhotoAlt": "Voveran 50 mg Diclofenac tablet strip",
+      "aliases": ["Voveran 50"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "voveran-sr-100",
+      "brandName": "Voveran SR 100",
+      "ingredients": [{ "name": "Diclofenac Sodium", "strength": "100 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Novartis India",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Voveran SR 100 mg Diclofenac tablet strip",
+      "aliases": ["Voveran SR"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "dynapar-50",
+      "brandName": "Dynapar 50",
+      "ingredients": [{ "name": "Diclofenac Sodium", "strength": "50 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Troikaa Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Dynapar 50 mg Diclofenac tablet strip",
+      "packColor": "#eef3f8"
+    },
+    {
+      "id": "nise-100",
+      "brandName": "Nise 100",
+      "ingredients": [{ "name": "Nimesulide", "strength": "100 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Dr. Reddy's Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Nise 100 mg Nimesulide tablet strip",
+      "aliases": ["Nise"],
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "nice-100",
+      "brandName": "Nimulid 100",
+      "ingredients": [{ "name": "Nimesulide", "strength": "100 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Panacea Biotec",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Nimulid 100 mg Nimesulide tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "hifenac-p",
+      "brandName": "Hifenac-P",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Intas Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Hifenac-P Aceclofenac + Paracetamol tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "aceclo-plus",
+      "brandName": "Aceclo Plus",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Aristo Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Aceclo Plus Aceclofenac + Paracetamol tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "hifenac-d",
+      "brandName": "Aldigesic-SP",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" },
+        { "name": "Serratiopeptidase", "strength": "15 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Aldigesic-SP Aceclofenac + Paracetamol + Serratiopeptidase tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "meftal-spas",
+      "brandName": "Meftal-Spas",
+      "ingredients": [
+        { "name": "Mefenamic Acid", "strength": "250 mg" },
+        { "name": "Dicyclomine", "strength": "10 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Blue Cross Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Meftal-Spas antispasmodic tablet strip",
+      "aliases": ["Meftal Spas"],
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "drotin-ds",
+      "brandName": "Drotin-DS",
+      "ingredients": [{ "name": "Drotaverine", "strength": "80 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Walter Bushnell",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Drotin-DS 80 mg Drotaverine tablet strip",
+      "aliases": ["Drotin 80"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "saridon",
+      "brandName": "Saridon",
+      "ingredients": [
+        { "name": "Paracetamol", "strength": "500 mg" },
+        { "name": "Caffeine", "strength": "50 mg" },
+        { "name": "Propyphenazone", "strength": "150 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Bayer Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Saridon headache relief tablet strip",
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "disprin",
+      "brandName": "Disprin",
+      "ingredients": [{ "name": "Aspirin", "strength": "325 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Reckitt Benckiser",
+      "releaseType": "Dispersible",
+      "packPhotoAlt": "Disprin Aspirin 325 mg dispersible tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "pantop-40",
+      "brandName": "Pantop 40",
+      "ingredients": [{ "name": "Pantoprazole", "strength": "40 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Aristo Pharmaceuticals",
+      "releaseType": "Gastro-resistant",
+      "packPhotoAlt": "Pantop 40 mg Pantoprazole tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "pantosec-40",
+      "brandName": "Pantosec 40",
+      "ingredients": [{ "name": "Pantoprazole", "strength": "40 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Gastro-resistant",
+      "packPhotoAlt": "Pantosec 40 mg Pantoprazole tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "pantop-d-sr",
+      "brandName": "Pantop-D SR",
+      "ingredients": [
+        { "name": "Pantoprazole", "strength": "40 mg" },
+        { "name": "Domperidone", "strength": "30 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Aristo Pharmaceuticals",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Pantop-D SR capsule strip",
+      "aliases": ["Pantop D"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "pantocid-d-sr",
+      "brandName": "Pantocid D SR",
+      "ingredients": [
+        { "name": "Pantoprazole", "strength": "40 mg" },
+        { "name": "Domperidone", "strength": "30 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Sun Pharmaceutical",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Pantocid D SR capsule strip",
+      "packColor": "#eef3f8"
+    },
+    {
+      "id": "omee-20",
+      "brandName": "Omee 20",
+      "ingredients": [{ "name": "Omeprazole", "strength": "20 mg" }],
+      "formulation": "Capsule",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Delayed release",
+      "packPhotoAlt": "Omee 20 mg Omeprazole capsule strip",
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "rantac-150",
+      "brandName": "Rantac 150",
+      "ingredients": [{ "name": "Ranitidine", "strength": "150 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "J.B. Chemicals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Rantac 150 mg Ranitidine tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "zinetac-150",
+      "brandName": "Zinetac 150",
+      "ingredients": [{ "name": "Ranitidine", "strength": "150 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "GlaxoSmithKline",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zinetac 150 mg Ranitidine tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "razo-d",
+      "brandName": "Razo-D",
+      "ingredients": [
+        { "name": "Rabeprazole", "strength": "20 mg" },
+        { "name": "Domperidone", "strength": "30 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Dr. Reddy's Laboratories",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Razo-D Rabeprazole + Domperidone capsule strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "rabicip-d",
+      "brandName": "Rabicip-D",
+      "ingredients": [
+        { "name": "Rabeprazole", "strength": "20 mg" },
+        { "name": "Domperidone", "strength": "30 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Rabicip-D Rabeprazole + Domperidone capsule strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "nexpro-40",
+      "brandName": "Nexpro 40",
+      "ingredients": [{ "name": "Esomeprazole", "strength": "40 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Torrent Pharmaceuticals",
+      "releaseType": "Gastro-resistant",
+      "packPhotoAlt": "Nexpro 40 mg Esomeprazole tablet strip",
+      "packColor": "#eef3f8"
+    },
+    {
+      "id": "gelusil-mps",
+      "brandName": "Gelusil MPS",
+      "ingredients": [
+        { "name": "Dried Aluminium Hydroxide", "strength": "300 mg" },
+        { "name": "Simethicone", "strength": "25 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Pfizer Ltd",
+      "releaseType": "Chewable",
+      "packPhotoAlt": "Gelusil MPS chewable antacid tablet strip",
+      "aliases": ["Gelusil"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "eno-regular",
+      "brandName": "Eno Fruit Salt",
+      "ingredients": [
+        { "name": "Sodium Bicarbonate", "strength": "2.91 g" },
+        { "name": "Citric Acid", "strength": "2.18 g" }
+      ],
+      "formulation": "Powder",
+      "manufacturer": "Haleon / GlaxoSmithKline",
+      "releaseType": "Effervescent",
+      "packPhotoAlt": "Eno Fruit Salt antacid sachet",
+      "aliases": ["Eno"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "ondem-4",
+      "brandName": "Ondem 4",
+      "ingredients": [{ "name": "Ondansetron", "strength": "4 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Orally disintegrating",
+      "packPhotoAlt": "Ondem 4 mg Ondansetron tablet strip",
+      "aliases": ["Ondem-MD 4"],
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "vomikind-md-4",
+      "brandName": "Vomikind-MD 4",
+      "ingredients": [{ "name": "Ondansetron", "strength": "4 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Orally disintegrating",
+      "packPhotoAlt": "Vomikind-MD 4 mg Ondansetron tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "domstal-10",
+      "brandName": "Domstal 10",
+      "ingredients": [{ "name": "Domperidone", "strength": "10 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Torrent Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Domstal 10 mg Domperidone tablet strip",
+      "aliases": ["Domstal"],
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "eldoper-2",
+      "brandName": "Eldoper",
+      "ingredients": [{ "name": "Loperamide", "strength": "2 mg" }],
+      "formulation": "Capsule",
+      "manufacturer": "Micro Labs Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Eldoper Loperamide 2 mg capsule strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "roko-2",
+      "brandName": "Roko",
+      "ingredients": [{ "name": "Loperamide", "strength": "2 mg" }],
+      "formulation": "Capsule",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Roko Loperamide 2 mg capsule strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "dulcoflex-5",
+      "brandName": "Dulcoflex 5",
+      "ingredients": [{ "name": "Bisacodyl", "strength": "5 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sanofi India",
+      "releaseType": "Enteric coated",
+      "packPhotoAlt": "Dulcoflex 5 mg Bisacodyl tablet strip",
+      "aliases": ["Dulcolax"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "zentel-400",
+      "brandName": "Zentel 400",
+      "ingredients": [{ "name": "Albendazole", "strength": "400 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "GlaxoSmithKline",
+      "releaseType": "Chewable",
+      "packPhotoAlt": "Zentel 400 mg Albendazole tablet pack",
+      "aliases": ["Zentel"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "bandy-400",
+      "brandName": "Bandy 400",
+      "ingredients": [{ "name": "Albendazole", "strength": "400 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Chewable",
+      "packPhotoAlt": "Bandy 400 mg Albendazole tablet pack",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "cetzine-10",
+      "brandName": "Cetzine 10",
+      "ingredients": [{ "name": "Cetirizine", "strength": "10 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "GlaxoSmithKline",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Cetzine 10 mg Cetirizine tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "okacet-10",
+      "brandName": "Okacet 10",
+      "ingredients": [{ "name": "Cetirizine", "strength": "10 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Okacet 10 mg Cetirizine tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "xyzal-5",
+      "brandName": "Xyzal 5",
+      "ingredients": [{ "name": "Levocetirizine", "strength": "5 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "UCB / Dr. Reddy's",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Xyzal 5 mg Levocetirizine tablet strip",
+      "packColor": "#eef3f8"
+    },
+    {
+      "id": "1-al-5",
+      "brandName": "1-AL 5",
+      "ingredients": [{ "name": "Levocetirizine", "strength": "5 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "FDC Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "1-AL 5 mg Levocetirizine tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "allegra-180",
+      "brandName": "Allegra 180",
+      "ingredients": [{ "name": "Fexofenadine", "strength": "180 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sanofi India",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Allegra 180 mg Fexofenadine tablet strip",
+      "packColor": "#f4eef8"
+    },
+    {
+      "id": "montek-lc",
+      "brandName": "Montek LC",
+      "ingredients": [
+        { "name": "Montelukast", "strength": "10 mg" },
+        { "name": "Levocetirizine", "strength": "5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Sun Pharmaceutical",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Montek LC Montelukast + Levocetirizine tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "telekast-l",
+      "brandName": "Telekast-L",
+      "ingredients": [
+        { "name": "Montelukast", "strength": "10 mg" },
+        { "name": "Levocetirizine", "strength": "5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Lupin Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Telekast-L Montelukast + Levocetirizine tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "avil-25",
+      "brandName": "Avil 25",
+      "ingredients": [{ "name": "Pheniramine Maleate", "strength": "25 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sanofi India",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Avil 25 mg Pheniramine tablet strip",
+      "aliases": ["Avil"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "cheston-cold",
+      "brandName": "Cheston Cold",
+      "ingredients": [
+        { "name": "Paracetamol", "strength": "500 mg" },
+        { "name": "Phenylephrine", "strength": "10 mg" },
+        { "name": "Chlorpheniramine", "strength": "2 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Cheston Cold cold & fever tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "wikoryl",
+      "brandName": "Wikoryl",
+      "ingredients": [
+        { "name": "Paracetamol", "strength": "500 mg" },
+        { "name": "Phenylephrine", "strength": "10 mg" },
+        { "name": "Chlorpheniramine", "strength": "2 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Alembic Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Wikoryl cold & fever tablet strip",
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "azee-500",
+      "brandName": "Azee 500",
+      "ingredients": [{ "name": "Azithromycin", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Azee 500 mg Azithromycin tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "azimax-500",
+      "brandName": "Azimax 500",
+      "ingredients": [{ "name": "Azithromycin", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Glenmark Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Azimax 500 mg Azithromycin tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "clavam-625",
+      "brandName": "Clavam 625",
+      "ingredients": [
+        { "name": "Amoxicillin", "strength": "500 mg" },
+        { "name": "Clavulanic Acid", "strength": "125 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Clavam 625 Amoxicillin + Clavulanic Acid tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "taxim-o-200",
+      "brandName": "Taxim-O 200",
+      "ingredients": [{ "name": "Cefixime", "strength": "200 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Taxim-O 200 mg Cefixime tablet strip",
+      "aliases": ["Taxim O"],
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "mahacef-200",
+      "brandName": "Mahacef 200",
+      "ingredients": [{ "name": "Cefixime", "strength": "200 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Mahacef 200 mg Cefixime tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "zifi-200",
+      "brandName": "Zifi 200",
+      "ingredients": [{ "name": "Cefixime", "strength": "200 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "FDC Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zifi 200 mg Cefixime tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "cifran-500",
+      "brandName": "Cifran 500",
+      "ingredients": [{ "name": "Ciprofloxacin", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sun Pharmaceutical",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Cifran 500 mg Ciprofloxacin tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "oflox-oz",
+      "brandName": "Oflox-OZ",
+      "ingredients": [
+        { "name": "Ofloxacin", "strength": "200 mg" },
+        { "name": "Ornidazole", "strength": "500 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Oflox-OZ Ofloxacin + Ornidazole tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "zenflox-oz",
+      "brandName": "Zenflox-OZ",
+      "ingredients": [
+        { "name": "Ofloxacin", "strength": "200 mg" },
+        { "name": "Ornidazole", "strength": "500 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zenflox-OZ Ofloxacin + Ornidazole tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "norflox-tz",
+      "brandName": "Norflox-TZ",
+      "ingredients": [
+        { "name": "Norfloxacin", "strength": "400 mg" },
+        { "name": "Tinidazole", "strength": "600 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Norflox-TZ Norfloxacin + Tinidazole tablet strip",
+      "aliases": ["Norflox TZ"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "metrogyl-400",
+      "brandName": "Metrogyl 400",
+      "ingredients": [{ "name": "Metronidazole", "strength": "400 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "J.B. Chemicals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Metrogyl 400 mg Metronidazole tablet strip",
+      "aliases": ["Metrogyl"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "flagyl-400",
+      "brandName": "Flagyl 400",
+      "ingredients": [{ "name": "Metronidazole", "strength": "400 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Abbott India",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Flagyl 400 mg Metronidazole tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "doxy-1-l-dr",
+      "brandName": "Doxy-1 L-DR",
+      "ingredients": [{ "name": "Doxycycline", "strength": "100 mg" }],
+      "formulation": "Capsule",
+      "manufacturer": "USV Pvt Ltd",
+      "releaseType": "Delayed release",
+      "packPhotoAlt": "Doxy-1 L-DR Doxycycline 100 mg capsule strip",
+      "aliases": ["Doxt-SL"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "forcan-150",
+      "brandName": "Forcan 150",
+      "ingredients": [{ "name": "Fluconazole", "strength": "150 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Forcan 150 mg Fluconazole single-tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "zocon-150",
+      "brandName": "Zocon 150",
+      "ingredients": [{ "name": "Fluconazole", "strength": "150 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "FDC Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zocon 150 mg Fluconazole tablet pack",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "candid-cream",
+      "brandName": "Candid Cream",
+      "ingredients": [{ "name": "Clotrimazole", "strength": "1% w/w" }],
+      "formulation": "Cream",
+      "manufacturer": "Glenmark Pharmaceuticals",
+      "releaseType": "Topical",
+      "packPhotoAlt": "Candid Clotrimazole 1% antifungal cream tube",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "soframycin-cream",
+      "brandName": "Soframycin Skin Cream",
+      "ingredients": [{ "name": "Framycetin", "strength": "1% w/w" }],
+      "formulation": "Cream",
+      "manufacturer": "Sanofi India",
+      "releaseType": "Topical",
+      "packPhotoAlt": "Soframycin Framycetin skin cream tube",
+      "aliases": ["Soframycin"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "betadine-ointment",
+      "brandName": "Betadine 5% Ointment",
+      "ingredients": [{ "name": "Povidone-Iodine", "strength": "5% w/w" }],
+      "formulation": "Ointment",
+      "manufacturer": "Win-Medicare",
+      "releaseType": "Topical",
+      "packPhotoAlt": "Betadine Povidone-Iodine 5% antiseptic ointment tube",
+      "aliases": ["Betadine"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "ciplox-drops",
+      "brandName": "Ciplox Eye/Ear Drops",
+      "ingredients": [{ "name": "Ciprofloxacin", "strength": "0.3% w/v" }],
+      "formulation": "Drops",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Ophthalmic / Otic",
+      "packPhotoAlt": "Ciplox Ciprofloxacin 0.3% eye and ear drops bottle",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "amlokind-at",
+      "brandName": "Amlokind-AT",
+      "ingredients": [
+        { "name": "Amlodipine", "strength": "5 mg" },
+        { "name": "Atenolol", "strength": "50 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Amlokind-AT Amlodipine + Atenolol tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "stamlo-5",
+      "brandName": "Stamlo 5",
+      "ingredients": [{ "name": "Amlodipine", "strength": "5 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Dr. Reddy's Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Stamlo 5 mg Amlodipine tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "amlopres-5",
+      "brandName": "Amlopres 5",
+      "ingredients": [{ "name": "Amlodipine", "strength": "5 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Amlopres 5 mg Amlodipine tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "telmikind-40",
+      "brandName": "Telmikind 40",
+      "ingredients": [{ "name": "Telmisartan", "strength": "40 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Mankind Pharma",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Telmikind 40 mg Telmisartan tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "telma-h",
+      "brandName": "Telma-H",
+      "ingredients": [
+        { "name": "Telmisartan", "strength": "40 mg" },
+        { "name": "Hydrochlorothiazide", "strength": "12.5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Glenmark Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Telma-H Telmisartan + Hydrochlorothiazide tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "metolar-xr-50",
+      "brandName": "Metolar XR 50",
+      "ingredients": [{ "name": "Metoprolol Succinate", "strength": "50 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Extended release",
+      "packPhotoAlt": "Metolar XR 50 mg Metoprolol tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "lasix-40",
+      "brandName": "Lasix 40",
+      "ingredients": [{ "name": "Furosemide", "strength": "40 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sanofi India",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Lasix 40 mg Furosemide tablet strip",
+      "aliases": ["Lasix"],
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "clopitab-a-75",
+      "brandName": "Clopitab-A 75",
+      "ingredients": [
+        { "name": "Clopidogrel", "strength": "75 mg" },
+        { "name": "Aspirin", "strength": "75 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Lupin Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Clopitab-A 75 Clopidogrel + Aspirin capsule strip",
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "deplatt-a-75",
+      "brandName": "Deplatt-A 75",
+      "ingredients": [
+        { "name": "Clopidogrel", "strength": "75 mg" },
+        { "name": "Aspirin", "strength": "75 mg" }
+      ],
+      "formulation": "Capsule",
+      "manufacturer": "Torrent Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Deplatt-A 75 Clopidogrel + Aspirin capsule strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "rosuvas-10",
+      "brandName": "Rosuvas 10",
+      "ingredients": [{ "name": "Rosuvastatin", "strength": "10 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Sun Pharmaceutical",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Rosuvas 10 mg Rosuvastatin tablet strip",
+      "packColor": "#eef3f8"
+    },
+    {
+      "id": "atorlip-10",
+      "brandName": "Atorlip 10",
+      "ingredients": [{ "name": "Atorvastatin", "strength": "10 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Atorlip 10 mg Atorvastatin tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "janumet-50-500",
+      "brandName": "Janumet 50/500",
+      "ingredients": [
+        { "name": "Sitagliptin", "strength": "50 mg" },
+        { "name": "Metformin", "strength": "500 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "MSD Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Janumet 50/500 Sitagliptin + Metformin tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "glycomet-gp-2",
+      "brandName": "Glycomet-GP 2",
+      "ingredients": [
+        { "name": "Glimepiride", "strength": "2 mg" },
+        { "name": "Metformin", "strength": "500 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "USV Pvt Ltd",
+      "releaseType": "Sustained release",
+      "packPhotoAlt": "Glycomet-GP 2 Glimepiride + Metformin tablet strip",
+      "aliases": ["Glycomet GP"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "thyronorm-50",
+      "brandName": "Thyronorm 50",
+      "ingredients": [{ "name": "Levothyroxine", "strength": "50 mcg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Abbott India",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Thyronorm 50 mcg Levothyroxine bottle/strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "eltroxin-100",
+      "brandName": "Eltroxin 100",
+      "ingredients": [{ "name": "Levothyroxine", "strength": "100 mcg" }],
+      "formulation": "Tablet",
+      "manufacturer": "GlaxoSmithKline",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Eltroxin 100 mcg Levothyroxine bottle",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "asthalin-4",
+      "brandName": "Asthalin 4",
+      "ingredients": [{ "name": "Salbutamol", "strength": "4 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Asthalin 4 mg Salbutamol tablet strip",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "asthalin-inhaler",
+      "brandName": "Asthalin Inhaler",
+      "ingredients": [{ "name": "Salbutamol", "strength": "100 mcg" }],
+      "formulation": "Inhaler",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Metered dose inhaler",
+      "packPhotoAlt": "Asthalin 100 mcg Salbutamol rescue inhaler",
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "deriphyllin",
+      "brandName": "Deriphyllin",
+      "ingredients": [
+        { "name": "Etofylline", "strength": "77 mg" },
+        { "name": "Theophylline", "strength": "23 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Zydus Lifesciences",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Deriphyllin bronchodilator tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "d-rise-60k",
+      "brandName": "D-Rise 60K",
+      "ingredients": [{ "name": "Cholecalciferol (Vitamin D3)", "strength": "60000 IU" }],
+      "formulation": "Capsule",
+      "manufacturer": "USV Pvt Ltd",
+      "releaseType": "Soft gelatin",
+      "packPhotoAlt": "D-Rise 60K Vitamin D3 softgel capsule strip",
+      "aliases": ["Uprise-D3 60K", "Tayo 60K"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "orofer-xt",
+      "brandName": "Orofer-XT",
+      "ingredients": [
+        { "name": "Ferrous Ascorbate", "strength": "100 mg" },
+        { "name": "Folic Acid", "strength": "1.5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Emcure Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Orofer-XT Iron + Folic Acid tablet strip",
+      "aliases": ["Autrin", "Dexorange"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "zincovit",
+      "brandName": "Zincovit",
+      "ingredients": [
+        { "name": "Multivitamins", "strength": "Standard" },
+        { "name": "Zinc", "strength": "22.5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Apex Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zincovit multivitamin & zinc tablet strip",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "neurobion-forte",
+      "brandName": "Neurobion Forte",
+      "ingredients": [
+        { "name": "Thiamine (B1)", "strength": "10 mg" },
+        { "name": "Pyridoxine (B6)", "strength": "3 mg" },
+        { "name": "Cyanocobalamin (B12)", "strength": "15 mcg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Procter & Gamble Health",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Neurobion Forte Vitamin B-complex tablet strip",
+      "aliases": ["Neurobion"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "supradyn",
+      "brandName": "Supradyn Daily",
+      "ingredients": [
+        { "name": "Multivitamins", "strength": "Standard" },
+        { "name": "Zinc", "strength": "22.5 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Bayer Pharmaceuticals",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Supradyn Daily multivitamin tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "benadryl-dr",
+      "brandName": "Benadryl DR",
+      "ingredients": [
+        { "name": "Dextromethorphan", "strength": "10 mg" },
+        { "name": "Chlorpheniramine", "strength": "2 mg" }
+      ],
+      "formulation": "Syrup",
+      "manufacturer": "Johnson & Johnson / Kenvue",
+      "releaseType": "Liquid",
+      "packPhotoAlt": "Benadryl DR dry cough syrup bottle",
+      "aliases": ["Benadryl Dry Cough"],
+      "packColor": "#f9ecec"
+    },
+    {
+      "id": "ascoril-ls",
+      "brandName": "Ascoril LS",
+      "ingredients": [
+        { "name": "Ambroxol", "strength": "30 mg" },
+        { "name": "Guaifenesin", "strength": "50 mg" },
+        { "name": "Terbutaline", "strength": "1.25 mg" }
+      ],
+      "formulation": "Syrup",
+      "manufacturer": "Glenmark Pharmaceuticals",
+      "releaseType": "Liquid",
+      "packPhotoAlt": "Ascoril LS wet cough expectorant syrup bottle",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "cipcal-500",
+      "brandName": "Cipcal 500",
+      "ingredients": [
+        { "name": "Elemental Calcium", "strength": "500 mg" },
+        { "name": "Vitamin D3", "strength": "250 IU" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Cipcal 500 Calcium + Vitamin D3 tablet strip",
+      "packColor": "#f4f6f8"
+    },
+    {
+      "id": "gemcal",
+      "brandName": "Gemcal",
+      "ingredients": [
+        { "name": "Elemental Calcium", "strength": "500 mg" },
+        { "name": "Vitamin D3", "strength": "250 IU" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Alkem Laboratories",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Gemcal Calcium + Vitamin D3 pack",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "celin-500",
+      "brandName": "Celin 500",
+      "ingredients": [{ "name": "Ascorbic Acid (Vitamin C)", "strength": "500 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "GlaxoSmithKline",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Celin 500 mg Vitamin C tablet strip",
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "prolyte-ors",
+      "brandName": "Prolyte ORS",
+      "ingredients": [{ "name": "Oral Rehydration Salts", "strength": "21.8 g" }],
+      "formulation": "Sachet",
+      "manufacturer": "Cipla Ltd",
+      "releaseType": "Powder for oral solution",
+      "packPhotoAlt": "Prolyte ORS WHO formula rehydration sachet",
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "zerodol-100",
+      "brandName": "Zerodol",
+      "ingredients": [{ "name": "Aceclofenac", "strength": "100 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zerodol Aceclofenac 100 mg tablet strip",
+      "aliases": ["Zerodol 100"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "zerodol-cr",
+      "brandName": "Zerodol-CR",
+      "ingredients": [{ "name": "Aceclofenac", "strength": "200 mg" }],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Controlled release",
+      "packPhotoAlt": "Zerodol-CR Aceclofenac 200 mg controlled-release tablet strip",
+      "aliases": ["Zerodol CR 200"],
+      "packColor": "#fef3e7"
+    },
+    {
+      "id": "zerodol-mr",
+      "brandName": "Zerodol-MR",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Paracetamol", "strength": "325 mg" },
+        { "name": "Chlorzoxazone", "strength": "250 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zerodol-MR muscle relaxant and pain relief tablet strip",
+      "aliases": ["Zerodol MR"],
+      "packColor": "#e8f1fb"
+    },
+    {
+      "id": "zerodol-th4",
+      "brandName": "Zerodol-TH4",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Thiocolchicoside", "strength": "4 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zerodol-TH4 Aceclofenac + Thiocolchicoside 4 mg tablet strip",
+      "aliases": ["Zerodol TH 4", "Zerodol TH4"],
+      "packColor": "#eaf4ee"
+    },
+    {
+      "id": "zerodol-th8",
+      "brandName": "Zerodol-TH8",
+      "ingredients": [
+        { "name": "Aceclofenac", "strength": "100 mg" },
+        { "name": "Thiocolchicoside", "strength": "8 mg" }
+      ],
+      "formulation": "Tablet",
+      "manufacturer": "Ipca Laboratories Ltd",
+      "releaseType": "Immediate release",
+      "packPhotoAlt": "Zerodol-TH8 Aceclofenac + Thiocolchicoside 8 mg tablet strip",
+      "aliases": ["Zerodol TH 8", "Zerodol TH8"],
+      "packColor": "#f4eef8"
+    }
+  ]
+}
+

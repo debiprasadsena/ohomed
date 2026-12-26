@@ -13,6 +13,7 @@ import {
   FICTIONAL_SAMPLES,
   matchExtractedFieldsToCatalogue,
   matchTextToCatalogue,
+  normalizeStrengthText,
   rankCandidatesByFragmentsAndClues,
   toPersonalPrescriptionPanel,
   type CatalogueItem,
@@ -21,6 +22,7 @@ import {
 
 export interface ScanSessionInput {
   scanId: string;
+  scanMode?: "pack" | "prescription";
   sampleId?: string;
   extractedPack?: ExtractedPackFields;
   extractedPrescriptionText?: string;
@@ -32,6 +34,82 @@ export interface ScanSessionInput {
   }>;
   hasPrescription?: boolean;
   prescriptionSampleId?: string;
+}
+
+function normalizeStrengthForCompare(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/(\d+(?:\.\d+)?)\s*g\b/gi, (_, n) => `${Math.round(Number(n) * 1000)}mg`)
+    .replace(/(\d+(?:\.\d+)?)\s*mcg\b/gi, (_, n) => `${Number(n) / 1000}mg`)
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function normalizeFormForCompare(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (lower.includes("tab")) return "tablet";
+  if (lower.includes("cap")) return "capsule";
+  if (lower.includes("syrup") || lower.includes("susp") || lower.includes("liquid")) return "liquid";
+  if (lower.includes("sachet") || lower.includes("powder")) return "sachet";
+  if (lower.includes("gel") || lower.includes("cream") || lower.includes("oint")) return "topical";
+  if (lower.includes("drop")) return "drops";
+  return lower.replace(/[^a-z]/g, "");
+}
+
+function matchesCompositionStrengthAndForm(
+  matched: CatalogueItem,
+  extracted?: ExtractedPackFields
+): boolean {
+  if (!extracted) return true;
+  if (!extracted.strength?.trim()) return false;
+
+  const extStrength = normalizeStrengthText(extracted.strength);
+  const expStrength = normalizeStrengthText(matched.expectedStrength);
+  const strengthMatches = expStrength.includes(extStrength) || extStrength.includes(expStrength);
+  if (!strengthMatches) return false;
+
+  if (extracted.ingredients && extracted.ingredients.length > 0) {
+    const ingMatch = extracted.ingredients.some((extIng) => {
+      const extNorm = extIng.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return (
+        extNorm.length > 2 &&
+        matched.product.genericIngredients.some((gi) => {
+          const giNorm = gi.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+          return giNorm.includes(extNorm) || extNorm.includes(giNorm);
+        })
+      );
+    });
+    if (!ingMatch) return false;
+  }
+
+  if (extracted.formulation?.trim()) {
+    const extForm = normalizeFormForCompare(extracted.formulation);
+    const expForm = normalizeFormForCompare(matched.expectedFormulation);
+    if (extForm && expForm && extForm !== expForm) return false;
+  }
+
+  return true;
+}
+
+function buildTopMatchesQuestion(
+  revision: number,
+  candidates: CatalogueItem[]
+): ScanQuestion {
+  const top3 = candidates.slice(0, 3);
+  return {
+    id: "q-confirm-medicine",
+    field: "strength",
+    prompt: "Please confirm which medicine matches your pack:",
+    inputModes: ["touch", "voice"],
+    options: top3.map((c, idx) => ({
+      id: `opt-match-${idx}-${c.id}`,
+      label: `${c.product.brandName} (${c.expectedStrength} · ${c.product.formulation})`,
+      value: c.id,
+      packColor: c.packColor ?? "#eaf4ee",
+      formulation: c.product.formulation,
+    })),
+    allowCantTell: true,
+    revision,
+  };
 }
 
 function buildStrengthQuestion(
@@ -95,6 +173,16 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
   let candidates: CatalogueItem[] = [];
   if (input.extractedPack) {
     if (input.extractedPack.notMedicine) {
+      if (input.scanMode === "prescription") {
+        return buildUncertainty(input.scanId, input.revision, {
+          reasonCode: "insufficient_evidence",
+          missingOrConflictingField: "Not a prescription",
+          explanation: "This photo does not show a clear prescription.",
+          nextUsefulAction:
+            "Please hold the full prescription inside the camera frame in good light and scan again.",
+          offerPharmacistHelp: false,
+        });
+      }
       return buildUncertainty(input.scanId, input.revision, {
         reasonCode: "insufficient_evidence",
         missingOrConflictingField: "Not a medicine strip",
@@ -253,22 +341,20 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
           strength: input.extractedPack.strength,
           queryText: `${input.extractedPack.rawText ?? ""} ${latestAnswer.answerValue}`,
         });
-        const top = ranked[0];
-        const second = ranked[1];
-        if (top && (!second || top.score >= second.score + 2 || ranked.length === 1)) {
+        const exactPick = ranked.find((r) => r.item.id === latestAnswer.answerValue);
+        if (exactPick) {
           return {
             scanId: input.scanId,
             status: "identified",
             revision: input.revision,
-            product: top.item.product,
-            learn: top.item.learn,
+            product: exactPick.item.product,
+            learn: exactPick.item.learn,
             personalPrescription: toPersonalPrescriptionPanel(undefined),
-            nonPrescription: top.item.nonPrescription,
+            nonPrescription: exactPick.item.nonPrescription,
           };
         }
-        if (ranked.length > 1) {
-          const topScore = ranked[0]!.score;
-          const close = ranked.filter((r) => r.score >= topScore - 2).slice(0, 4);
+        if (ranked.length >= 1) {
+          const top3 = ranked.slice(0, 3);
           return {
             scanId: input.scanId,
             status: "needs_clarification",
@@ -276,12 +362,14 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
             question: {
               id: "q-partial-pick-medicine",
               field: "strength",
-              prompt: "Which of these matches the tablets you have? You can also speak the exact name.",
+              prompt: "Please confirm which medicine matches your pack:",
               inputModes: ["voice", "touch"],
-              options: close.map((r) => ({
+              options: top3.map((r) => ({
                 id: `opt-cand-${r.item.id}`,
-                label: `${r.item.product.brandName} (${r.item.expectedStrength})`,
-                value: `${r.item.product.brandName} ${r.item.expectedStrength}`,
+                label: `${r.item.product.brandName} (${r.item.expectedStrength} · ${r.item.product.formulation})`,
+                value: r.item.id,
+                packColor: r.item.packColor ?? "#eaf4ee",
+                formulation: r.item.product.formulation,
               })),
               allowCantTell: true,
               revision: input.revision,
@@ -326,57 +414,139 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
   }
 
   const activeCandidates = candidates.filter((c) => c.labelStatus === "current");
-  const isUniqueRealMedicine =
+  const isRealPhotoScan =
     Boolean(input.extractedPack) &&
     !input.sampleId &&
-    activeCandidates.length === 1 &&
-    !FICTIONAL_CATALOGUE[activeCandidates[0]!.id];
+    activeCandidates.some((c) => !FICTIONAL_CATALOGUE[c.id]);
 
-  // For unique real-medicine photo matches, skip redundant strength tapping so elderly/rural users hear results immediately.
-  // Keep clarification for fictional/sample test flows and ambiguous multi-strength matches (e.g. Glycomet 500 vs 850).
-  let matched: CatalogueItem;
-  if (isUniqueRealMedicine && input.answers.length === 0) {
-    matched = activeCandidates[0]!;
-  } else {
+  // Step 3: If strength is unreadable on a real photo scan, ask to scan the other side (never ask strength question).
+  // If it still fails after that, advise seeing a pharmacist or ASHA worker.
+  if (isRealPhotoScan && !input.extractedPack?.strength?.trim()) {
     if (input.answers.length === 0) {
       return {
         scanId: input.scanId,
         status: "needs_clarification",
         revision: input.revision,
-        question: buildStrengthQuestion(input.revision, activeCandidates),
+        question: {
+          id: "q-scan-other-side",
+          field: "pack_side",
+          prompt: "Strength is not readable on this side. Please scan the other side of the pack.",
+          inputModes: ["closeup", "touch"],
+          options: [
+            {
+              id: "opt-rescan-other-side",
+              label: "Scan other side",
+              value: "rescan_back",
+            },
+          ],
+          allowCantTell: true,
+          revision: input.revision,
+        },
       };
     }
-
-    const latestAnswer = input.answers[input.answers.length - 1];
-    if (!latestAnswer || latestAnswer.cantTell) {
-      return buildUncertainty(input.scanId, input.revision, {
-        reasonCode: "insufficient_evidence",
-        missingOrConflictingField: "Printed strength",
-        explanation: "The strength on the pack could not be confirmed.",
-        nextUsefulAction: "Show a close-up of the front panel or ask a pharmacist.",
-        offerPharmacistHelp: true,
-      });
-    }
-
-    // Filter candidates matching the user's observed answer
-    const matchingByAnswer = activeCandidates.filter(
-      (c) => c.expectedStrength === latestAnswer.answerValue
-    );
-
-    if (matchingByAnswer.length !== 1) {
-      return buildUncertainty(input.scanId, input.revision, {
-        reasonCode: "strength_conflict",
-        missingOrConflictingField: "Strength (mg)",
-        explanation:
-          "The strength you reported does not uniquely match a single verified pack.",
-        nextUsefulAction:
-          "Check the printed number and unit again, or ask a pharmacist before taking this medicine.",
-        offerPharmacistHelp: true,
-      });
-    }
-
-    matched = matchingByAnswer[0]!;
+    return buildUncertainty(input.scanId, input.revision, {
+      reasonCode: "insufficient_evidence",
+      missingOrConflictingField: "Medicine strength",
+      explanation: "The medicine strength could not be read from either side of the pack.",
+      nextUsefulAction: "Please show this medicine to a pharmacist or ASHA worker before taking it.",
+      offerPharmacistHelp: true,
+    });
   }
+
+  // Safety rule: Never auto-select. Always show up to 3 matches and require user confirmation.
+  if (input.answers.length === 0) {
+    return {
+      scanId: input.scanId,
+      status: "needs_clarification",
+      revision: input.revision,
+      question: isRealPhotoScan
+        ? buildTopMatchesQuestion(input.revision, activeCandidates)
+        : buildStrengthQuestion(input.revision, activeCandidates),
+    };
+  }
+
+  const latestAnswer = input.answers[input.answers.length - 1];
+  if (!latestAnswer || latestAnswer.cantTell) {
+    return buildUncertainty(input.scanId, input.revision, {
+      reasonCode: "insufficient_evidence",
+      missingOrConflictingField: "Printed strength",
+      explanation: "The medicine details on the pack could not be confirmed.",
+      nextUsefulAction: "Show the other side or ask a pharmacist or ASHA worker.",
+      offerPharmacistHelp: true,
+    });
+  }
+
+function matchSpokenCandidate(
+  candidates: CatalogueItem[],
+  rawAnswer: string
+): CatalogueItem[] {
+  const exact = candidates.filter(
+    (c) => c.id === rawAnswer || c.expectedStrength === rawAnswer
+  );
+  if (exact.length > 0) return exact;
+
+  const lower = rawAnswer.toLowerCase().trim();
+  if (!lower) return [];
+
+  // 1. Check spoken ordinal ("option 1", "first", "one", "2", "second", "third")
+  const ordinalMatchers: Array<[number, RegExp]> = [
+    [0, /\b(option\s*1|first|1st|one)\b|^1$/i],
+    [1, /\b(option\s*2|second|2nd|two)\b|^2$/i],
+    [2, /\b(option\s*3|third|3rd|three)\b|^3$/i],
+  ];
+  for (const [idx, re] of ordinalMatchers) {
+    if (re.test(lower) && candidates[idx]) {
+      return [candidates[idx]!];
+    }
+  }
+
+  // 2. Token-match against brand name, strength, aliases, and ingredients
+  const tokens = lower
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2);
+  if (tokens.length === 0) return [];
+
+  const scored = candidates
+    .map((c) => {
+      const hay = [
+        c.product.brandName,
+        c.expectedStrength,
+        ...(c.aliases ?? []),
+        ...c.product.genericIngredients.map((g) => `${g.name} ${g.strength}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (hay.includes(tok)) score += tok.length >= 4 ? 2 : 1;
+      }
+      return { item: c, score };
+    })
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (scored.length === 1) return [scored[0]!.item];
+  if (scored.length > 1 && scored[0]!.score > scored[1]!.score) {
+    return [scored[0]!.item];
+  }
+  return [];
+}
+
+  const matchingByAnswer = matchSpokenCandidate(activeCandidates, latestAnswer.answerValue);
+
+  if (matchingByAnswer.length !== 1) {
+    return buildUncertainty(input.scanId, input.revision, {
+      reasonCode: "strength_conflict",
+      missingOrConflictingField: "Strength (mg)",
+      explanation:
+        "Your selection does not uniquely match a single verified pack.",
+      nextUsefulAction:
+        "Check the printed pack again, or ask a pharmacist or ASHA worker before taking this medicine.",
+      offerPharmacistHelp: true,
+    });
+  }
+
+  const matched = matchingByAnswer[0]!;
 
   // Rule 2: Conflict between pack observation / prescription and matched item
   if (scenario?.packVisibility === "conflict") {
@@ -423,14 +593,26 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
         }
       : toPersonalPrescriptionPanel(rx);
 
+  // Step 2: Show OTC dosage only if composition, strength, and form all match.
+  const canShowDosage =
+    !isRealPhotoScan || matchesCompositionStrengthAndForm(matched, input.extractedPack);
+
   return {
     scanId: input.scanId,
     status: "identified",
     revision: input.revision,
     product: matched.product,
-    learn: matched.learn,
+    learn: canShowDosage
+      ? matched.learn
+      : {
+          ...matched.learn,
+          precautions: [
+            "Dosage withheld because composition, strength, or form did not fully match. Ask a pharmacist or ASHA worker.",
+            ...matched.learn.precautions,
+          ],
+        },
     personalPrescription: personalRx,
-    nonPrescription: matched.nonPrescription,
+    nonPrescription: canShowDosage ? matched.nonPrescription : { applicable: false },
   };
 }
 
@@ -480,10 +662,19 @@ export function evaluatePlayback(
       };
     }
     const rx = scan.personalPrescription;
+    if (scan.product?.productId === "scanned-prescription" || (!rx.frequency && !rx.timing)) {
+      return {
+        allowed: true,
+        locale: request.locale,
+        textToSpeak: `From your prescription: ${cleanForSpeech(rx.dose ?? "")}. Please confirm these doses with your doctor or pharmacist.`,
+        revision: scan.revision,
+      };
+    }
+    const details = [rx.dose, rx.frequency, rx.timing].filter(Boolean).join(", ");
     return {
       allowed: true,
       locale: request.locale,
-      textToSpeak: `Personal directions: ${rx.dose ?? ""}, ${rx.frequency ?? ""}, ${rx.timing ?? ""}. Duration: ${rx.duration ?? "Not stated"}.`,
+      textToSpeak: `Personal directions: ${details}. Duration: ${rx.duration ?? "Not stated"}.`,
       revision: scan.revision,
     };
   }
@@ -498,10 +689,13 @@ export function evaluatePlayback(
   }
 
   if (scan.status === "needs_clarification" && scan.question) {
+    const choiceList = scan.question.options
+      .map((o, i) => `Option ${i + 1}: ${cleanForSpeech(o.label)}.`)
+      .join(" ");
     return {
       allowed: true,
       locale: request.locale,
-      textToSpeak: `${scan.question.prompt} Please tap the Speak button below to answer.`,
+      textToSpeak: `${scan.question.prompt} ${choiceList} Please tap a choice or tap Speak below.`,
       revision: scan.revision,
     };
   }

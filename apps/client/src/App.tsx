@@ -1,25 +1,44 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, AudioLines, Camera, Mic, RotateCcw, ScanLine, Square, Upload, X } from "lucide-react";
+import { ArrowRight, AudioLines, Camera, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, X } from "lucide-react";
 import { UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { AnimatedSymbol } from "./components/AnimatedSymbol";
+import { MedicineMagnifierLoader } from "./components/MedicineMagnifierLoader";
 import { LanguagePill } from "./components/LanguagePill";
 import { LanguageWheelPicker } from "./components/LanguageWheelPicker";
 import { apiClient, type ExtendedPlaybackResponse } from "./lib/api";
-import { cameraController, mediaPlayer, pickImageFile, voiceRecorder } from "./lib/media";
+import { autoCropDocumentDataUrl, cameraController, isDataUrlBlurry, mediaPlayer, pickImageFile, voiceRecorder } from "./lib/media";
 
 const DEFAULT_STRINGS = {
   loaderText: "Hear your medicine clearly",
   chooseLanguageTitle: "Choose your native language",
   scrollHint: "Scroll to see more languages",
   continueBtn: "Continue",
-  homeHeadline: "Understand your medicine.",
-  pointAtPack: "Point at any pack",
-  hearVerifiedFacts: "Hear verified facts in your language",
+  goodMorning: "Good morning",
+  goodAfternoon: "Good afternoon",
+  goodEvening: "Good evening",
+  homeHeadline: "Know your medicine",
+  homeHealthHeadline: "Understand your health",
+  storyStepMedicine: "Scan medicine",
+  storyStepPrescription: "Scan prescription",
+  storyStepListen: "Hear medicine details",
+  homeScanListen: "Scan, listen",
+  homeDoseGuidance: "Hear clear medicine and dose guidance",
+  yourPrescription: "Your prescription",
+  rescanPrescription: "Rescan prescription",
+  rescanMedicine: "Rescan medicine",
+  prescribedMedicines: "Medicines on prescription",
+  homeSubtitle: "Get a better understanding of your medicines",
+  medicineCardLabel: "Medicine",
+  medicineCardHint: "Strip, box, or bottle",
+  prescriptionCardHint: "Photo or PDF",
+  pointAtPack: "Point at medicine or Rx",
+  hearVerifiedFacts: "Try with medicine and prescriptions.",
   scanMedicine: "Scan",
   uploadPhoto: "Upload",
   trySample: "Try a sample",
   confirmDoseFooter: "Always confirm doses with a doctor or pharmacist.",
   alignPackHint: "Hold the medicine inside the box",
+  alignRxHint: "Hold the full prescription inside the camera",
   packSteadyHint: "Scanning...",
   capturePack: "Capture",
   ohoSpeaking: "Oho is speaking",
@@ -56,7 +75,7 @@ const DEFAULT_STRINGS = {
 };
 
 const SAVED_LOCALE_KEY = "ohomed_locale";
-const UI_CACHE_PREFIX = "ohomed_i18n_v5_";
+const UI_CACHE_PREFIX = "ohomed_i18n_v11_";
 const VALID_LOCALES: LocaleCode[] = [
   "en",
   "hi",
@@ -104,7 +123,11 @@ function readCachedUi(loc: LocaleCode): Record<string, string> {
 }
 
 function writeCachedUi(loc: LocaleCode, strings: Record<string, string>) {
-  const merged = { ...DEFAULT_STRINGS, ...strings };
+  const merged = {
+    ...DEFAULT_STRINGS,
+    ...strings,
+    ...(loc === "en" ? {} : (UI_TRANSLATIONS[loc] ?? {})),
+  };
   const isActuallyTranslated = loc === "en" || merged.homeHeadline !== DEFAULT_STRINGS.homeHeadline;
   if (isActuallyTranslated) {
     uiMemoryCache.set(loc, merged);
@@ -136,16 +159,35 @@ export function App() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [packReady, setPackReady] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<"pack" | "prescription">("pack");
+  const [lastScanMode, setLastScanMode] = useState<"pack" | "prescription">("pack");
   const [headerHidden, setHeaderHidden] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const guideBoxRef = useRef<HTMLDivElement | null>(null);
   const handleCaptureRef = useRef<() => Promise<void>>(async () => {});
   const voiceStoppingRef = useRef(false);
   const activeLocaleRef = useRef<LocaleCode>(savedOnBoot.current ?? "en");
   const localeTimerRef = useRef<number | null>(null);
   const playbackCacheRef = useRef<Map<string, ExtendedPlaybackResponse>>(new Map());
+  const ttsCacheRef = useRef<Map<string, string>>(new Map());
+  const playbackEpochRef = useRef(0);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+
+  const stopAllAudio = () => {
+    playbackEpochRef.current += 1;
+    mediaPlayer.stop();
+    setIsSpeaking(false);
+  };
 
   const t = (key: keyof typeof DEFAULT_STRINGS) => ui[key] ?? DEFAULT_STRINGS[key];
+
+  const getTimeGreetingKey = (): "goodMorning" | "goodAfternoon" | "goodEvening" => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "goodMorning";
+    if (hour < 17) return "goodAfternoon";
+    return "goodEvening";
+  };
 
   const loadLocaleFromServer = async (next: LocaleCode, currentScanId?: string) => {
     try {
@@ -166,8 +208,7 @@ export function App() {
   };
 
   const setLocale = (next: LocaleCode) => {
-    mediaPlayer.stop();
-    setIsSpeaking(false);
+    stopAllAudio();
     activeLocaleRef.current = next;
     setLocaleState(next);
     setUi(readCachedUi(next));
@@ -236,6 +277,48 @@ export function App() {
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
+
+  useEffect(() => {
+    playbackEpochRef.current += 1;
+    mediaPlayer.stop();
+    setIsSpeaking(false);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== "camera") return;
+    const text = cameraTarget === "prescription" ? t("alignRxHint") : t("alignPackHint");
+    const cacheKey = `${locale}::${text}`;
+    const epoch = playbackEpochRef.current;
+    let cancelled = false;
+    const playPrompt = async () => {
+      const cached = ttsCacheRef.current.get(cacheKey);
+      if (cached) {
+        if (!cancelled && epoch === playbackEpochRef.current && phaseRef.current === "camera") {
+          mediaPlayer.playBase64(cached, "normal");
+        }
+        return;
+      }
+      try {
+        const res = await apiClient.speakText(text, locale);
+        if (cancelled || epoch !== playbackEpochRef.current || phaseRef.current !== "camera") return;
+        if (res.audioBase64) {
+          ttsCacheRef.current.set(cacheKey, res.audioBase64);
+          mediaPlayer.playBase64(res.audioBase64, "normal");
+        } else {
+          mediaPlayer.speakFallback(text, locale, "normal");
+        }
+      } catch {
+        if (!cancelled && epoch === playbackEpochRef.current && phaseRef.current === "camera") {
+          mediaPlayer.speakFallback(text, locale, "normal");
+        }
+      }
+    };
+    void playPrompt();
+    return () => {
+      cancelled = true;
+      mediaPlayer.stop();
+    };
+  }, [phase, cameraTarget, locale]);
 
   useEffect(() => {
     if (phase !== "camera") {
@@ -348,6 +431,7 @@ export function App() {
 
   const startScan = async (params: {
     source: "camera" | "upload" | "sample";
+    scanMode?: "pack" | "prescription";
     sampleId?: string;
     imageUri?: string;
     imageDataUrl?: string;
@@ -359,13 +443,18 @@ export function App() {
     setSamplesOpen(false);
     cameraController.stop();
     try {
+      const scanMode = params.source === "sample" ? undefined : (params.scanMode ?? cameraTarget);
       const scan = await apiClient.createScan({
         source: params.source,
+        scanMode,
         sampleId: params.sampleId,
         imageDataUrl: params.imageDataUrl,
         consentAccepted: true,
         locale,
       });
+      setLastScanMode(
+        scanMode ?? (params.sampleId === "sample_handwritten_rx" ? "prescription" : "pack")
+      );
       setPreviewImageUri(params.imageUri ?? null);
       setActiveScan(scan);
       setPhase("scan");
@@ -404,24 +493,41 @@ export function App() {
   };
 
   const handleUpload = async () => {
-    const picked = await pickImageFile();
+    const picked = await pickImageFile(cameraTarget === "prescription" || phase === "home");
     if (!picked) return;
+    if (await isDataUrlBlurry(picked.dataUrl)) {
+      const msg = "Photo is too blurry. Please upload a clearer photo.";
+      if (phase === "camera") setCameraError(msg);
+      else setError(msg);
+      return;
+    }
+    const finalDataUrl =
+      cameraTarget === "prescription"
+        ? await autoCropDocumentDataUrl(picked.dataUrl)
+        : picked.dataUrl;
     if (cameraTarget === "prescription" && activeScan) {
-      await submitPrescriptionDataUrl(picked.dataUrl);
+      await submitPrescriptionDataUrl(finalDataUrl);
       return;
     }
     await startScan({
       source: "upload",
+      scanMode: cameraTarget,
       imageUri: picked.previewUrl,
-      imageDataUrl: picked.dataUrl,
+      imageDataUrl: finalDataUrl,
     });
   };
 
   const handleCapture = async () => {
     if (!videoRef.current) return;
-    const frame = cameraController.capture(videoRef.current);
+    const isDoc = cameraTarget === "prescription";
+    const maxDim = isDoc ? 1440 : 860;
+    const frame = cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
     if (!frame) {
       setCameraError("Hold steady or upload a photo instead.");
+      return;
+    }
+    if (frame.isBlurry) {
+      setCameraError("Photo is too blurry. Hold steady in good light and try again.");
       return;
     }
     if (cameraTarget === "prescription" && activeScan) {
@@ -430,6 +536,7 @@ export function App() {
     }
     await startScan({
       source: "camera",
+      scanMode: cameraTarget,
       imageUri: frame.previewUrl,
       imageDataUrl: frame.dataUrl,
     });
@@ -440,6 +547,7 @@ export function App() {
     scan: ScanStateResponse,
     speed: "normal" | "slower" = "normal"
   ) => {
+    const epoch = playbackEpochRef.current;
     const section =
       scan.status === "unresolved" ||
       scan.status === "needs_clarification" ||
@@ -463,6 +571,9 @@ export function App() {
           playbackCacheRef.current.set(cacheKey, res);
         }
       }
+      if (epoch !== playbackEpochRef.current || phaseRef.current !== "scan") {
+        return;
+      }
       if (!res.allowed || !res.textToSpeak) {
         return;
       }
@@ -481,8 +592,7 @@ export function App() {
     if (!activeScan?.question) return;
     mediaPlayer.unlock();
     if (answerValue === "rescan_back") {
-      mediaPlayer.stop();
-      setIsSpeaking(false);
+      stopAllAudio();
       setPhase("camera");
       return;
     }
@@ -506,9 +616,10 @@ export function App() {
 
   const handleUploadPrescription = async () => {
     if (!activeScan) return;
-    const picked = await pickImageFile();
+    const picked = await pickImageFile(true);
     if (!picked) return;
-    await submitPrescriptionDataUrl(picked.dataUrl);
+    const cropped = await autoCropDocumentDataUrl(picked.dataUrl);
+    await submitPrescriptionDataUrl(cropped);
   };
 
   const handleDeclinePrescription = async () => {
@@ -531,28 +642,42 @@ export function App() {
   };
 
   const finishVoiceRecording = async () => {
-    if (!activeScan?.question || voiceStoppingRef.current) return;
+    if (!activeScan || voiceStoppingRef.current) return;
+    if (!activeScan.question && activeScan.status !== "needs_prescription") return;
     voiceStoppingRef.current = true;
     setIsRecording(false);
     setBusy(true);
     try {
       const audioBase64 = await voiceRecorder.stop();
+      const questionId = activeScan.question?.id ?? "rx_voice";
       const stt = await apiClient.transcribeVoice(activeScan.scanId, {
-        questionId: activeScan.question.id,
+        questionId,
         revision: activeScan.revision,
         locale,
         audioBase64,
       });
       setVoiceTranscript(stt.transcript);
       if (stt.transcript.trim()) {
-        const updated = await apiClient.submitAnswer(activeScan.scanId, {
-          questionId: activeScan.question.id,
-          revision: activeScan.revision,
-          answerValue: stt.transcript.trim(),
-          cantTell: false,
-        });
-        setActiveScan(updated);
-        void playScanAudio(updated);
+        let targetScan = activeScan;
+        if (activeScan.status === "needs_prescription" && !activeScan.question) {
+          targetScan = await apiClient.attachPrescription(activeScan.scanId, {
+            revision: activeScan.revision,
+            declined: true,
+          });
+        }
+        if (targetScan.question) {
+          const updated = await apiClient.submitAnswer(targetScan.scanId, {
+            questionId: targetScan.question.id,
+            revision: targetScan.revision,
+            answerValue: stt.transcript.trim(),
+            cantTell: false,
+          });
+          setActiveScan(updated);
+          void playScanAudio(updated);
+        } else {
+          setActiveScan(targetScan);
+          void playScanAudio(targetScan);
+        }
       } else {
         setError("Could not hear clearly. Please speak again or choose an option.");
       }
@@ -565,7 +690,8 @@ export function App() {
   };
 
   const toggleVoiceAnswer = async () => {
-    if (!activeScan?.question) return;
+    if (!activeScan) return;
+    if (!activeScan.question && activeScan.status !== "needs_prescription") return;
     mediaPlayer.unlock();
     setError(null);
     if (!isRecording) {
@@ -590,8 +716,7 @@ export function App() {
   const toggleSpeak = async (speed: "normal" | "slower" = "normal") => {
     if (!activeScan) return;
     if (isSpeaking && speed === "normal") {
-      mediaPlayer.stop();
-      setIsSpeaking(false);
+      stopAllAudio();
       return;
     }
     setError(null);
@@ -599,9 +724,8 @@ export function App() {
   };
 
   const restartToHome = async () => {
-    mediaPlayer.stop();
+    stopAllAudio();
     cameraController.stop();
-    setIsSpeaking(false);
     if (activeScan?.scanId) {
       try {
         await apiClient.revokeSession(activeScan.scanId);
@@ -623,6 +747,15 @@ export function App() {
     { id: "sample_handwritten_rx", title: t("sampleHandwrittenRx") },
     { id: "sample_retired_label", title: t("sampleRetired") },
   ];
+
+  const loaderMode = phase === "camera" ? cameraTarget : lastScanMode;
+
+  const busyLoaderOverlay = busy ? (
+    <div className="busy-loader-overlay" role="status" aria-live="polite">
+      <MedicineMagnifierLoader mode={loaderMode} />
+      <p className="busy-loader-text">{t("loaderText")}</p>
+    </div>
+  ) : null;
 
   if (phase === "loading") {
     return (
@@ -668,10 +801,58 @@ export function App() {
     return (
       <div className="camera-root">
         {!cameraError ? <video ref={videoRef} playsInline muted className="camera-video" /> : null}
+        {cameraTarget === "prescription" && !cameraError ? (
+          <>
+            <div className="doc-full-scan-beam" aria-hidden="true" />
+            <div className="doc-corners" aria-hidden="true">
+              <span className="doc-corner doc-corner--tl" />
+              <span className="doc-corner doc-corner--tr" />
+              <span className="doc-corner doc-corner--bl" />
+              <span className="doc-corner doc-corner--br" />
+            </div>
+          </>
+        ) : null}
         <div className="camera-overlay">
-          <div className="top-bar">
-            <span className="wordmark wordmark--light">OhoMed</span>
-            <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
+          <div className="camera-top-wrap">
+            {!activeScan ? (
+              <div className="camera-mode-switch" role="tablist" aria-label="Scanner mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cameraTarget === "pack"}
+                  className={`camera-mode-pill ${cameraTarget === "pack" ? "camera-mode-pill--active" : ""}`}
+                  onClick={() => {
+                    mediaPlayer.unlock();
+                    setCameraTarget("pack");
+                  }}
+                >
+                  {t("medicineCardLabel")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={cameraTarget === "prescription"}
+                  className={`camera-mode-pill ${cameraTarget === "prescription" ? "camera-mode-pill--active" : ""}`}
+                  onClick={() => {
+                    mediaPlayer.unlock();
+                    setCameraTarget("prescription");
+                  }}
+                >
+                  {t("uploadPrescription")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="center-col" style={{ flex: 1, justifyContent: "center" }}>
+            {cameraTarget === "pack" ? (
+              <div
+                ref={guideBoxRef}
+                className={`focus-zone ${packReady || busy ? "focus-zone--ready" : ""}`}
+              >
+                {!cameraError ? <div className="scan-beam" /> : null}
+              </div>
+            ) : null}
           </div>
 
           <div className="camera-bottom-wrap">
@@ -708,7 +889,11 @@ export function App() {
                 disabled={busy}
                 onClick={handleUpload}
               >
-                <Upload size={19} strokeWidth={2.2} />
+                {cameraTarget === "prescription" ? (
+                  <FileText size={19} strokeWidth={2.2} />
+                ) : (
+                  <ImageIcon size={19} strokeWidth={2.2} />
+                )}
                 <span>{t("uploadPhoto")}</span>
               </button>
             )}
@@ -720,11 +905,16 @@ export function App() {
               onClick={handleUpload}
               aria-label={t("uploadPhoto")}
             >
-              <Upload size={20} strokeWidth={2.2} />
+              {cameraTarget === "prescription" ? (
+                <FileText size={20} strokeWidth={2.2} />
+              ) : (
+                <ImageIcon size={20} strokeWidth={2.2} />
+              )}
             </button>
           </div>
           </div>
         </div>
+        {busyLoaderOverlay}
       </div>
     );
   }
@@ -817,7 +1007,10 @@ export function App() {
                       ? t("confirmDetail")
                       : activeScan.status === "unresolved"
                         ? t("checkPharmacist")
-                        : t("verifiedResult")}
+                        : activeScan.product?.productId === "scanned-prescription" ||
+                            lastScanMode === "prescription"
+                          ? t("uploadPrescription")
+                          : t("verifiedResult")}
             </span>
 
             {previewImageUri && activeScan.status !== "identified" ? (
@@ -843,7 +1036,10 @@ export function App() {
                   ? t("lookAtPack")
                   : activeScan.status === "unresolved"
                     ? t("cannotConfirm")
-                    : t("hereIsWhatIFound")}
+                    : activeScan.product?.productId === "scanned-prescription" ||
+                        lastScanMode === "prescription"
+                      ? t("yourPrescription")
+                      : t("hereIsWhatIFound")}
             </h1>
 
             {activeScan.status === "unresolved" && activeScan.uncertainty ? (
@@ -862,16 +1058,24 @@ export function App() {
                   <button
                     type="button"
                     className="btn-soft"
-                    style={{ maxWidth: 200 }}
+                    style={{ maxWidth: 240 }}
                     onClick={() => {
                       mediaPlayer.stop();
                       setIsSpeaking(false);
-                      setCameraTarget("pack");
+                      setCameraTarget(lastScanMode);
                       setPhase("camera");
                     }}
                   >
-                    <ScanLine size={19} strokeWidth={2.2} />
-                    <span>{t("scanMedicine")}</span>
+                    {lastScanMode === "prescription" ? (
+                      <FileText size={19} strokeWidth={2.2} />
+                    ) : (
+                      <Pill size={19} strokeWidth={2.2} />
+                    )}
+                    <span>
+                      {lastScanMode === "prescription"
+                        ? t("rescanPrescription")
+                        : t("rescanMedicine")}
+                    </span>
                   </button>
                 )}
               </div>
@@ -916,12 +1120,18 @@ export function App() {
                   <button
                     key={opt.id}
                     type="button"
-                    className="btn-soft"
-                    style={{ maxWidth: 320 }}
+                    className="choice-pill"
                     disabled={busy}
                     onClick={() => submitAnswer(opt.value, false)}
                   >
-                    {opt.label}
+                    <span
+                      className="choice-pack-thumb"
+                      style={{ background: opt.packColor ?? "#eaf4ee" }}
+                      aria-hidden="true"
+                    >
+                      <Pill size={18} color="var(--primary)" strokeWidth={2.2} />
+                    </span>
+                    <span>{opt.label}</span>
                   </button>
                 ))}
                 {activeScan.question.allowCantTell ? (
@@ -938,7 +1148,66 @@ export function App() {
             ) : null}
           </div>
 
-          {activeScan.status === "identified" && activeScan.product ? (
+          {activeScan.status === "identified" &&
+          activeScan.product &&
+          (activeScan.product.productId === "scanned-prescription" ||
+            lastScanMode === "prescription") ? (
+            <div className={`card med-card rx-card ${isSpeaking ? "med-card--speaking" : ""}`}>
+              <div className="med-card__header">
+                <div>
+                  <h2 className="med-card__title">{t("yourPrescription")}</h2>
+                  <p className="med-card__use">{t("prescribedMedicines")}</p>
+                </div>
+                <span className="med-card__badge rx-card__badge">Rx</span>
+              </div>
+
+              <div className="divider" />
+
+              <div className="med-card__rows">
+                {activeScan.product.productId !== "scanned-prescription" ? (
+                  <div className="med-row">
+                    <span className="med-row__key">{t("medicineCardLabel")}</span>
+                    <span className="med-row__val">{activeScan.product.brandName}</span>
+                  </div>
+                ) : null}
+                <div className="med-row">
+                  <span className="med-row__key">{t("directions")}</span>
+                  <span className="med-row__val">
+                    {activeScan.personalPrescription?.dose ??
+                      activeScan.product.genericIngredients.map((i) => i.name).join(", ")}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rx-card__actions">
+                <button
+                  type="button"
+                  className="btn-soft"
+                  onClick={() => {
+                    mediaPlayer.stop();
+                    setIsSpeaking(false);
+                    setCameraTarget("pack");
+                    setPhase("camera");
+                  }}
+                >
+                  <Pill size={18} strokeWidth={2.2} />
+                  <span>{t("medicineCardLabel")} · {t("scanMedicine")}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn-amber-link"
+                  onClick={() => {
+                    mediaPlayer.stop();
+                    setIsSpeaking(false);
+                    setCameraTarget("prescription");
+                    setPhase("camera");
+                  }}
+                >
+                  {t("rescanPrescription")}
+                </button>
+              </div>
+            </div>
+          ) : activeScan.status === "identified" && activeScan.product ? (
             <div className={`card med-card ${isSpeaking ? "med-card--speaking" : ""}`}>
               <div className="med-card__header">
                 <div>
@@ -1007,9 +1276,24 @@ export function App() {
           ) : null}
 
           {error ? (
-            <p style={{ color: "var(--danger)", fontSize: 14, fontWeight: 600, textAlign: "center" }}>
-              {error}
-            </p>
+            <div className="center-col" style={{ gap: 8 }}>
+              <p style={{ color: "var(--danger)", fontSize: 14, fontWeight: 600, textAlign: "center" }}>
+                {error}
+              </p>
+              <button
+                type="button"
+                className="btn-soft"
+                style={{ maxWidth: 160 }}
+                onClick={() => {
+                  setError(null);
+                  setCameraTarget("pack");
+                  setPhase("camera");
+                }}
+              >
+                <RotateCcw size={16} strokeWidth={2.2} />
+                <span>Retry</span>
+              </button>
+            </div>
           ) : null}
 
           <div className="bottom-dock">
@@ -1087,6 +1371,7 @@ export function App() {
             </div>
           </div>
         </div>
+        {busyLoaderOverlay}
       </div>
     );
   }
@@ -1099,47 +1384,104 @@ export function App() {
           <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
         </div>
 
-        <div className="center-col">
-          <h1 className="headline">{t("homeHeadline")}</h1>
+        <div className="home-hero-group">
+          <div className="home-header--center">
+            <h1 className="home-greeting">{t("homeHeadline")}</h1>
+            {error ? (
+              <p style={{ color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>{error}</p>
+            ) : null}
+          </div>
 
-          <button
-            type="button"
-            className="orb-outer"
-            onClick={() => setPhase("camera")}
-            aria-label={t("scanMedicine")}
-          >
-            <span className="orb-inner">
-              <ScanLine size={36} color="var(--primary)" strokeWidth={2.2} />
-            </span>
-          </button>
+          <div className="home-guide-stage" aria-hidden="true">
+            <div className="home-story-card">
+              {/* Step 1: Medicine strip being scanned */}
+              <div className="story-scene story-scene--medicine">
+                <svg className="story-art-svg" viewBox="0 0 160 148" fill="none">
+                  <rect x="42" y="16" width="76" height="116" rx="16" fill="#FFFFFF" stroke="#1B6544" strokeWidth="2.4" />
+                  <circle cx="66" cy="44" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <circle cx="94" cy="44" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <circle cx="66" cy="74" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <circle cx="94" cy="74" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <circle cx="66" cy="104" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <circle cx="94" cy="104" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
+                  <g className="story-scan-line">
+                    <line x1="28" y1="30" x2="132" y2="30" stroke="#1B6544" strokeWidth="3" strokeLinecap="round" />
+                    <rect x="28" y="20" width="104" height="10" fill="#1B6544" fillOpacity="0.14" />
+                  </g>
+                </svg>
+                <p className="story-step-label">{t("storyStepMedicine")}</p>
+              </div>
 
-          <p style={{ fontSize: 18, fontWeight: 700 }}>{t("pointAtPack")}</p>
-          <p style={{ fontSize: 15, color: "var(--text-secondary)" }}>
-            {t("hearVerifiedFacts")}
-          </p>
-          {error ? (
-            <p style={{ color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>{error}</p>
-          ) : null}
+              {/* Step 2: Prescription document being scanned */}
+              <div className="story-scene story-scene--doc">
+                <svg className="story-art-svg" viewBox="0 0 160 148" fill="none">
+                  <rect x="38" y="14" width="84" height="120" rx="14" fill="#FAF3E8" stroke="#9A6220" strokeWidth="2.4" />
+                  <line x1="56" y1="42" x2="104" y2="42" stroke="#9A6220" strokeOpacity="0.65" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="56" y1="62" x2="98" y2="62" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="56" y1="82" x2="102" y2="82" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="56" y1="102" x2="88" y2="102" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
+                  <g className="story-scan-line">
+                    <line x1="26" y1="30" x2="134" y2="30" stroke="#9A6220" strokeWidth="3" strokeLinecap="round" />
+                    <rect x="26" y="20" width="108" height="10" fill="#9A6220" fillOpacity="0.14" />
+                  </g>
+                </svg>
+                <p className="story-step-label">{t("storyStepPrescription")}</p>
+              </div>
+
+              {/* Step 3: Real Oho speaking waveform result */}
+              <div className="story-scene story-scene--voice">
+                <div className="story-voice-orb">
+                  <span className="story-bar" />
+                  <span className="story-bar" />
+                  <span className="story-bar" />
+                  <span className="story-bar" />
+                  <span className="story-bar" />
+                </div>
+                <p className="story-step-label">{t("storyStepListen")}</p>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="action-card">
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={busy}
-              onClick={() => setPhase("camera")}
-            >
-              <ScanLine size={20} strokeWidth={2.2} />
-              <span>{t("scanMedicine")}</span>
-            </button>
+            <div className="home-scan-grid">
+              <button
+                type="button"
+                className="home-mini-card home-mini-card--medicine"
+                disabled={busy}
+                onClick={() => {
+                  mediaPlayer.unlock();
+                  setCameraTarget("pack");
+                  setPhase("camera");
+                }}
+              >
+                <Pill size={22} strokeWidth={2.2} />
+                <span>{t("medicineCardLabel")}</span>
+              </button>
+              <button
+                type="button"
+                className="home-mini-card home-mini-card--prescription"
+                disabled={busy}
+                onClick={() => {
+                  mediaPlayer.unlock();
+                  setCameraTarget("prescription");
+                  setPhase("camera");
+                }}
+              >
+                <FileText size={22} strokeWidth={2.2} />
+                <span>{t("uploadPrescription")}</span>
+              </button>
+            </div>
             <button
               type="button"
               className="btn-amber-link"
               disabled={busy}
               onClick={handleUpload}
+              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
             >
-              {t("uploadPhoto")}
+              <ImageIcon size={17} strokeWidth={2.2} />
+              <span>{t("uploadPhoto")}</span>
             </button>
           </div>
 
@@ -1175,6 +1517,7 @@ export function App() {
           </div>
         </div>
       ) : null}
+      {busyLoaderOverlay}
     </div>
   );
 }

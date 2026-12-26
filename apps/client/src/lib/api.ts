@@ -128,6 +128,15 @@ export const apiClient = {
       }
     );
   },
+  speakText(
+    text: string,
+    locale: LocaleCode
+  ): Promise<{ audioBase64?: string; provider: string }> {
+    return requestJson<{ audioBase64?: string; provider: string }>("/api/tts", {
+      method: "POST",
+      body: JSON.stringify({ text, locale }),
+    });
+  },
   revokeSession(scanId: string): Promise<{ revoked: boolean }> {
     sessionTokens.delete(scanId);
     return requestJson<{ revoked: boolean }>(`/api/sessions/${encodeURIComponent(scanId)}`, {

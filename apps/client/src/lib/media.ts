@@ -1,3 +1,8 @@
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
 export interface PickedImage {
   fileName: string;
   previewUrl: string;
@@ -74,6 +79,187 @@ export const mediaPlayer = {
   },
 };
 
+function computeCanvasSharpness(canvas: HTMLCanvasElement): number {
+  const probe = document.createElement("canvas");
+  probe.width = 160;
+  probe.height = 120;
+  const ctx = probe.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return 999;
+  ctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+  const data = ctx.getImageData(0, 0, probe.width, probe.height).data;
+  const total = probe.width * probe.height;
+  const luma = new Float32Array(total);
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    luma[i] = data[p]! * 0.3 + data[p + 1]! * 0.59 + data[p + 2]! * 0.11;
+  }
+  let lapSum = 0;
+  let count = 0;
+  for (let y = 1; y < probe.height - 1; y++) {
+    const row = y * probe.width;
+    for (let x = 1; x < probe.width - 1; x++) {
+      const idx = row + x;
+      const lap = Math.abs(
+        4 * luma[idx]! - luma[idx - 1]! - luma[idx + 1]! - luma[idx - probe.width]! - luma[idx + probe.width]!
+      );
+      lapSum += lap;
+      count += 1;
+    }
+  }
+  return count > 0 ? lapSum / count : 0;
+}
+
+export async function isDataUrlBlurry(dataUrl: string): Promise<boolean> {
+  if (dataUrl.startsWith("data:application/pdf")) {
+    return false;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = Math.min(640, img.width || 640);
+      c.height = Math.min(480, img.height || 480);
+      const ctx = c.getContext("2d");
+      if (!ctx) return resolve(false);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      resolve(computeCanvasSharpness(c) < 5.5);
+    };
+    img.onerror = () => resolve(false);
+    img.src = dataUrl;
+  });
+}
+
+function enhanceDocumentCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const { data } = imgData;
+  const totalPixels = data.length / 4;
+  if (totalPixels === 0) return canvas;
+
+  // Sample luma to estimate paper white point under current lighting
+  const step = Math.max(1, Math.floor(totalPixels / 2500));
+  const samples: number[] = [];
+  for (let i = 0; i < totalPixels; i += step) {
+    const p = i * 4;
+    samples.push((data[p]! * 3 + data[p + 1]! * 6 + data[p + 2]!) / 10);
+  }
+  samples.sort((a, b) => a - b);
+  const paperWhite = Math.max(150, samples[Math.floor(samples.length * 0.88)] ?? 215);
+  const inkFloor = Math.min(75, samples[Math.floor(samples.length * 0.08)] ?? 40);
+  const span = Math.max(40, paperWhite - inkFloor);
+
+  for (let i = 0; i < data.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      const v = data[i + c]!;
+      const norm = (v - inkFloor) / span;
+      // Gentle S-curve: deepens ink strokes while lifting paper background
+      const curved = norm <= 0 ? 0 : norm >= 1 ? 1 : norm < 0.5 ? 0.88 * norm : 1 - Math.pow(1 - norm, 1.35);
+      data[i + c] = Math.max(0, Math.min(255, Math.round(curved * 255)));
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return canvas;
+}
+
+function autoCropDocumentCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
+  const sampleW = 160;
+  const sampleH = 160;
+  const probe = document.createElement("canvas");
+  probe.width = sampleW;
+  probe.height = sampleH;
+  const pCtx = probe.getContext("2d");
+  if (!pCtx) return source;
+  pCtx.drawImage(source, 0, 0, sampleW, sampleH);
+  const { data } = pCtx.getImageData(0, 0, sampleW, sampleH);
+
+  // Compute luma + local contrast to isolate bright/printed paper from darker background
+  const luma = new Float32Array(sampleW * sampleH);
+  let lumaSum = 0;
+  for (let i = 0; i < sampleW * sampleH; i++) {
+    const p = i * 4;
+    const yVal = (data[p]! * 3 + data[p + 1]! * 6 + data[p + 2]!) / 10;
+    luma[i] = yVal;
+    lumaSum += yVal;
+  }
+  const meanLuma = lumaSum / (sampleW * sampleH);
+  const brightThreshold = Math.max(115, meanLuma * 0.92);
+
+  const colHits = new Int32Array(sampleW);
+  const rowHits = new Int32Array(sampleH);
+  for (let y = 2; y < sampleH - 2; y++) {
+    for (let x = 2; x < sampleW - 2; x++) {
+      const idx = y * sampleW + x;
+      const edge =
+        Math.abs(luma[idx]! - luma[idx - 1]!) +
+        Math.abs(luma[idx]! - luma[idx - sampleW]!);
+      if (luma[idx]! >= brightThreshold || edge > 26) {
+        colHits[x]! += 1;
+        rowHits[y]! += 1;
+      }
+    }
+  }
+
+  const minRowSupport = Math.round(sampleW * 0.14);
+  const minColSupport = Math.round(sampleH * 0.14);
+  let minX = 0;
+  let maxX = sampleW - 1;
+  let minY = 0;
+  let maxY = sampleH - 1;
+  while (minX < sampleW - 1 && colHits[minX]! < minColSupport) minX++;
+  while (maxX > minX && colHits[maxX]! < minColSupport) maxX--;
+  while (minY < sampleH - 1 && rowHits[minY]! < minRowSupport) minY++;
+  while (maxY > minY && rowHits[maxY]! < minRowSupport) maxY--;
+
+  const padX = Math.round((maxX - minX) * 0.04);
+  const padY = Math.round((maxY - minY) * 0.04);
+  minX = Math.max(0, minX - padX);
+  minY = Math.max(0, minY - padY);
+  maxX = Math.min(sampleW - 1, maxX + padX);
+  maxY = Math.min(sampleH - 1, maxY + padY);
+
+  const fracW = (maxX - minX) / sampleW;
+  const fracH = (maxY - minY) / sampleH;
+  const areaFrac = fracW * fracH;
+  if (areaFrac < 0.25 || areaFrac > 0.92 || fracW < 0.35 || fracH < 0.35) {
+    return enhanceDocumentCanvas(source);
+  }
+
+  const sx = Math.round((minX / sampleW) * source.width);
+  const sy = Math.round((minY / sampleH) * source.height);
+  const sw = Math.max(64, Math.round(fracW * source.width));
+  const sh = Math.max(64, Math.round(fracH * source.height));
+  const cropped = document.createElement("canvas");
+  cropped.width = sw;
+  cropped.height = sh;
+  const cCtx = cropped.getContext("2d");
+  if (!cCtx) return enhanceDocumentCanvas(source);
+  cCtx.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh);
+  return enhanceDocumentCanvas(cropped);
+}
+
+export async function autoCropDocumentDataUrl(dataUrl: string): Promise<string> {
+  if (dataUrl.startsWith("data:application/pdf")) {
+    return dataUrl;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, 0, 0);
+      const cropped = autoCropDocumentCanvas(canvas);
+      if (cropped === canvas) return resolve(dataUrl);
+      resolve(cropped.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 export const cameraController = {
   isSupported(): boolean {
     return Boolean(navigator.mediaDevices?.getUserMedia);
@@ -104,21 +290,52 @@ export const cameraController = {
     videoEl.srcObject = stream;
     await videoEl.play();
   },
-  capture(videoEl: HTMLVideoElement): PickedImage | null {
+  capture(
+    videoEl: HTMLVideoElement,
+    guideEl?: HTMLElement | null,
+    maxDim = 1080,
+    autoCropDoc = false
+  ): (PickedImage & { isBlurry: boolean }) | null {
     if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
-    const maxDim = 1080;
-    const scale = Math.min(1, maxDim / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+
+    let sx = 0;
+    let sy = 0;
+    let sw = videoEl.videoWidth;
+    let sh = videoEl.videoHeight;
+
+    if (guideEl && !autoCropDoc) {
+      const vRect = videoEl.getBoundingClientRect();
+      const gRect = guideEl.getBoundingClientRect();
+      if (vRect.width > 0 && vRect.height > 0 && gRect.width > 0 && gRect.height > 0) {
+        // Map screen coordinates to video pixels accounting for object-fit: cover
+        const scale = Math.max(vRect.width / videoEl.videoWidth, vRect.height / videoEl.videoHeight);
+        const renderedW = videoEl.videoWidth * scale;
+        const renderedH = videoEl.videoHeight * scale;
+        const offsetX = (vRect.width - renderedW) / 2;
+        const offsetY = (vRect.height - renderedH) / 2;
+
+        sx = Math.max(0, Math.round((gRect.left - vRect.left - offsetX) / scale));
+        sy = Math.max(0, Math.round((gRect.top - vRect.top - offsetY) / scale));
+        sw = Math.min(videoEl.videoWidth - sx, Math.max(64, Math.round(gRect.width / scale)));
+        sh = Math.min(videoEl.videoHeight - sy, Math.max(64, Math.round(gRect.height / scale)));
+      }
+    }
+
+    const outScale = Math.min(1, maxDim / Math.max(sw, sh));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(videoEl.videoWidth * scale);
-    canvas.height = Math.round(videoEl.videoHeight * scale);
+    canvas.width = Math.round(sw * outScale);
+    canvas.height = Math.round(sh * outScale);
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+    ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const finalCanvas = autoCropDoc ? autoCropDocumentCanvas(canvas) : canvas;
+    const isBlurry = computeCanvasSharpness(finalCanvas) < 5.5;
+    const dataUrl = finalCanvas.toDataURL("image/jpeg", maxDim > 1080 ? 0.85 : 0.82);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
       previewUrl: dataUrl,
       dataUrl,
+      isBlurry,
     };
   },
   stop() {
@@ -129,14 +346,65 @@ export const cameraController = {
   },
 };
 
-export function pickImageFile(): Promise<PickedImage | null> {
+async function renderPdfFirstPageToJpeg(file: File): Promise<PickedImage | null> {
+  try {
+    const buffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+    const page = await pdf.getPage(1);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const maxDim = 1440;
+    const scale = Math.min(2.5, maxDim / Math.max(baseViewport.width, baseViewport.height));
+    const viewport = page.getViewport({ scale });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    return {
+      fileName: file.name.replace(/\.pdf$/i, ".jpg"),
+      previewUrl: dataUrl,
+      dataUrl,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function pickImageFile(allowPdf = false): Promise<PickedImage | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/jpeg,image/png,image/webp,image/*";
-    input.onchange = () => {
+    input.accept = allowPdf
+      ? "image/jpeg,image/png,image/webp,image/*,application/pdf,.pdf"
+      : "image/jpeg,image/png,image/webp,image/*";
+    input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return resolve(null);
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        if (file.size <= 2_600_000) {
+          const preview = await renderPdfFirstPageToJpeg(file);
+          const reader = new FileReader();
+          reader.onload = () => {
+            if (typeof reader.result !== "string") return resolve(preview);
+            resolve({
+              fileName: file.name,
+              previewUrl: preview?.previewUrl ?? reader.result,
+              dataUrl: reader.result,
+            });
+          };
+          reader.readAsDataURL(file);
+          return;
+        }
+        void renderPdfFirstPageToJpeg(file).then(resolve);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result !== "string") return resolve(null);
@@ -192,6 +460,9 @@ export const voiceRecorder = {
     if (onAutoStop && typeof AudioContext !== "undefined") {
       try {
         const ctx = new AudioContext();
+        if (ctx.state === "suspended") {
+          void ctx.resume();
+        }
         vadCtx = ctx;
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
@@ -210,7 +481,7 @@ export const voiceRecorder = {
             sumSq += norm * norm;
           }
           const rms = Math.sqrt(sumSq / buf.length);
-          if (rms > 0.025) {
+          if (rms > 0.015) {
             heardSpeech = true;
             silenceMs = 0;
           } else if (heardSpeech) {

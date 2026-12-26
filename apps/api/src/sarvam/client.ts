@@ -74,8 +74,123 @@ async function fetchWithTimeout(
   }
 }
 
+function extractTextBlocksFromDocAi(node: unknown, out: string[]): void {
+  if (!node) return;
+  if (typeof node === "string") {
+    const trimmed = node.trim();
+    if (trimmed) out.push(trimmed);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) extractTextBlocksFromDocAi(item, out);
+    return;
+  }
+  if (typeof node === "object") {
+    const obj = node as Record<string, unknown>;
+    for (const key of ["markdown", "text", "content", "raw_text", "value"]) {
+      if (typeof obj[key] === "string" && obj[key]!.trim()) {
+        out.push(obj[key]!.trim());
+        return;
+      }
+    }
+    for (const key of ["pages", "blocks", "lines", "items", "results", "result", "data"]) {
+      if (obj[key] !== undefined) {
+        extractTextBlocksFromDocAi(obj[key], out);
+      }
+    }
+  }
+}
+
+async function parseWithDocumentAi(params: {
+  base64: string;
+  mimeType: string;
+  locale: LocaleCode;
+}): Promise<string[] | null> {
+  const apiKey = getApiKey();
+  if (!apiKey) return null;
+
+  try {
+    const bytes = Buffer.from(params.base64, "base64");
+    const ext =
+      params.mimeType === "application/pdf"
+        ? "pdf"
+        : params.mimeType === "image/png"
+          ? "png"
+          : params.mimeType === "image/webp"
+            ? "webp"
+            : "jpg";
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: params.mimeType }), `prescription.${ext}`);
+    form.append("language", LOCALE_TO_SARVAM[params.locale]);
+    form.append("output_format", "json");
+
+    const createRes = await fetchWithTimeout(
+      `${SARVAM_BASE_URL}/doc-ai/v1/job/parse`,
+      {
+        method: "POST",
+        headers: { "api-subscription-key": apiKey },
+        body: form,
+      },
+      10_000
+    );
+    if (!createRes.ok) {
+      return null;
+    }
+    const created = (await createRes.json()) as { job_id?: string };
+    const jobId = created.job_id;
+    if (!jobId) return null;
+
+    const deadline = Date.now() + 12_000;
+    let status = "pending";
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 550));
+      const statusRes = await fetchWithTimeout(
+        `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`,
+        {
+          method: "GET",
+          headers: { "api-subscription-key": apiKey },
+        },
+        5_000
+      );
+      if (!statusRes.ok) continue;
+      const statusJson = (await statusRes.json()) as { status?: string; job_state?: string };
+      status = (statusJson.status ?? statusJson.job_state ?? "").toLowerCase();
+      if (status === "completed" || status === "partially_completed") {
+        break;
+      }
+      if (status === "failed" || status === "rejected") {
+        return null;
+      }
+    }
+
+    if (status !== "completed" && status !== "partially_completed") {
+      return null;
+    }
+
+    const resultsRes = await fetchWithTimeout(
+      `${SARVAM_BASE_URL}/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`,
+      {
+        method: "GET",
+        headers: { "api-subscription-key": apiKey },
+      },
+      6_000
+    );
+    if (!resultsRes.ok) return null;
+    const resultsJson = (await resultsRes.json()) as unknown;
+    const blocks: string[] = [];
+    extractTextBlocksFromDocAi(resultsJson, blocks);
+    const cleaned = blocks
+      .flatMap((b) => b.split("\n"))
+      .map((l) => l.trim())
+      .filter((l) => l.length > 0);
+    return cleaned.length > 0 ? cleaned : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Server-side wrapper for Sarvam Document AI, 105B, Saaras, Translate, and Bulbul.
+ * Server-side wrapper for Sarvam Document AI, gemma4, Saaras, Translate, and Bulbul.
  * Falls back to deterministic mock responses when SARVAM_API_KEY is unset.
  */
 export const sarvamClient = {
@@ -84,6 +199,7 @@ export const sarvamClient = {
     mimeType: string;
     locale: LocaleCode;
     mode: "printed" | "handwritten" | "mixed";
+    scanMode?: "pack" | "prescription";
   }): Promise<{
     lines: ParsedLine[];
     extracted?: ExtractedPackFields;
@@ -98,6 +214,42 @@ export const sarvamClient = {
           { lineId: "L2", text: "Paracetamol 500 mg Tablet" },
         ],
       };
+    }
+
+    if (params.scanMode === "prescription") {
+      const docLines = await parseWithDocumentAi({
+        base64: params.imageBase64,
+        mimeType: params.mimeType,
+        locale: params.locale,
+      });
+      if (docLines && docLines.length > 0) {
+        const lines: ParsedLine[] = docLines.map((text, idx) => ({
+          lineId: `L${idx + 1}`,
+          text,
+        }));
+        const rxSummary = docLines.join(", ");
+        return {
+          provider: "sarvam_doc_ai",
+          lines,
+          extracted: {
+            evidenceLineIds: lines.map((l) => l.lineId),
+            rawText: rxSummary,
+            isPrescription: true,
+            prescriptionSummary: rxSummary,
+          },
+        };
+      }
+      if (params.mimeType === "application/pdf") {
+        return {
+          provider: "sarvam_doc_ai",
+          lines: [{ lineId: "L1", text: "NOT_MEDICINE" }],
+          extracted: {
+            evidenceLineIds: [],
+            notMedicine: true,
+            isPrescription: false,
+          },
+        };
+      }
     }
 
     const imageDataUri = `data:${params.mimeType};base64,${params.imageBase64}`;
@@ -119,7 +271,10 @@ export const sarvamClient = {
               content: [
                 {
                   type: "text",
-                  text: "Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"partialFragments\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.",
+                  text:
+                    params.scanMode === "prescription"
+                      ? "Carefully inspect this image. If it is NOT a doctor's prescription (handwritten or printed), return JSON only: {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]}. Otherwise, read all visible medicine names, strengths, doses, frequencies, and instructions, and return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Do not guess anything not printed."
+                      : "Carefully inspect the entire image. If it is a doctor's prescription (handwritten or printed), return JSON only: {\"isPrescription\": true, \"prescriptionSummary\": \"concise list of medicines, strengths, and doses\", \"lines\": [\"line 1\", ...]}. Otherwise, if there is a medicine strip, cut blister, box, bottle, sachet, or tablet anywhere in the image (even if small, angled, held in a hand, or cut in half), read every visible brand word, half-word/partial text fragment (e.g. DOL, MOL, ZERO, PAN, AZI), strength number (e.g. 500 mg, 650 mg, 40 mg), dosage form, and generic ingredient, and return JSON only: {\"brandName\": string|null, \"strength\": string|null, \"formulation\": string|null, \"ingredients\": string[], \"partialFragments\": string[], \"frontSideOnly\": boolean, \"lines\": [\"line 1\", ...]}. Set frontSideOnly=true only if it is the plain/shiny front side of a blister strip without any readable letters or numbers. ONLY return {\"notMedicine\": true, \"lines\": [\"NOT_MEDICINE\"]} if there is clearly NO medicine or prescription anywhere in the photo. Do not guess anything not printed.",
                 },
                 {
                   type: "image_url",
@@ -167,6 +322,13 @@ export const sarvamClient = {
       const partialFragments = Array.isArray(parsed.partialFragments)
         ? parsed.partialFragments.filter((x): x is string => typeof x === "string" && x.trim().length >= 2)
         : undefined;
+      const isPrescriptionMode = params.scanMode === "prescription";
+      const rxSummary =
+        parsed.prescriptionSummary?.trim() ||
+        (rawLines.length > 0 ? rawLines.join(", ") : undefined);
+      const emptyPrescription = isPrescriptionMode && !rxSummary;
+      const isNotMedFinal = isNotMed || emptyPrescription;
+      const isPrescription = !isNotMedFinal && (Boolean(parsed.isPrescription) || isPrescriptionMode);
       extracted = {
         brandName: parsed.brandName ?? undefined,
         strength: parsed.strength ?? undefined,
@@ -178,9 +340,9 @@ export const sarvamClient = {
         evidenceLineIds: rawLines.map((_, idx) => `L${idx + 1}`),
         rawText: rawLines.join(" "),
         frontSideOnly: isFrontOnly,
-        notMedicine: isNotMed,
-        isPrescription: Boolean(parsed.isPrescription),
-        prescriptionSummary: parsed.prescriptionSummary ?? undefined,
+        notMedicine: isNotMedFinal,
+        isPrescription,
+        prescriptionSummary: isPrescription ? rxSummary : undefined,
       };
     } catch {
       rawLines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -293,10 +455,22 @@ export const sarvamClient = {
   async parsePrescriptionImage(params: {
     imageBase64: string;
     mimeType: string;
+    locale?: LocaleCode;
   }): Promise<string> {
     const apiKey = getApiKey();
     if (!apiKey) {
       return "Paracetamol 500 mg";
+    }
+    const docLines = await parseWithDocumentAi({
+      base64: params.imageBase64,
+      mimeType: params.mimeType,
+      locale: params.locale ?? "en",
+    });
+    if (docLines && docLines.length > 0) {
+      return docLines.join(", ");
+    }
+    if (params.mimeType === "application/pdf") {
+      return "";
     }
     const imageDataUri = `data:${params.mimeType};base64,${params.imageBase64}`;
     const res = await fetchWithTimeout(
@@ -369,7 +543,7 @@ export const sarvamClient = {
     const form = new FormData();
     form.append("file", new Blob([audioBytes], { type: mime }), `voice.${ext}`);
     form.append("model", "saaras:v3");
-    form.append("mode", "codemix");
+    form.append("mode", "transcribe");
     form.append("language_code", LOCALE_TO_SARVAM[params.locale]);
 
     const res = await fetchWithTimeout(`${SARVAM_BASE_URL}/speech-to-text`, {

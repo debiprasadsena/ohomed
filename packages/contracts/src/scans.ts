@@ -27,6 +27,8 @@ export const ScanQuestionOptionSchema = z.object({
   id: z.string(),
   label: z.string(),
   value: z.string(),
+  packColor: z.string().optional(),
+  formulation: z.string().optional(),
 });
 
 export const ScanQuestionSchema = z.object({
@@ -108,6 +110,7 @@ export type UncertaintyPanel = z.infer<typeof UncertaintyPanelSchema>;
 
 export const CreateScanRequestSchema = z.object({
   source: InputSourceSchema,
+  scanMode: z.enum(["pack", "prescription"]).optional(),
   sampleId: z.string().optional(),
   imageDataUrl: z.string().max(4_000_000).optional(),
   consentAccepted: z.literal(true),

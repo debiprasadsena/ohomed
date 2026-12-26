@@ -23,6 +23,24 @@ import { getSarvamStatus, sarvamClient } from "./sarvam/client.js";
 import { createSession, getSession, revokeSession, signSessionToken, type StoredScanSession } from "./store.js";
 
 const PORT = Number(process.env.PORT ?? 4000);
+const scanRateWindow = new Map<string, number[]>();
+
+function isScanRateLimited(req: IncomingMessage): boolean {
+  if (process.env.NODE_ENV === "test") return false;
+  const ip =
+    (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ||
+    req.socket.remoteAddress ||
+    "local";
+  const now = Date.now();
+  const recent = (scanRateWindow.get(ip) ?? []).filter((t) => now - t < 60_000);
+  if (recent.length >= 10) {
+    scanRateWindow.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  scanRateWindow.set(ip, recent);
+  return false;
+}
 const ALLOWED_ORIGINS = new Set(
   (
     process.env.ALLOWED_ORIGINS ??
@@ -119,6 +137,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
     }
 
     if (req.method === "POST" && pathname === "/api/scans") {
+      if (isScanRateLimited(req)) {
+        sendError(res, 429, "RATE_LIMITED", "Too many scans (limit 10 per minute). Please wait and retry.");
+        return;
+      }
       const body = await readJsonBody(req);
       const parsed = CreateScanRequestSchema.safeParse(body);
       if (!parsed.success) {
@@ -142,7 +164,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           imageBase64: validated.base64,
           mimeType: validated.mimeType,
           locale: parsed.data.locale,
-          mode: "printed",
+          mode: parsed.data.scanMode === "prescription" ? "mixed" : "printed",
+          scanMode: parsed.data.scanMode,
         });
         if (doc.extracted) {
           extractedPack = doc.extracted;
@@ -156,6 +179,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       const sampleId = extractedPack ? undefined : (parsed.data.sampleId ?? "sample_clear_otc");
       const session = {
         scanId,
+        scanMode: parsed.data.scanMode,
         sampleId,
         extractedPack,
         locale: parsed.data.locale,
@@ -299,6 +323,23 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       }
       session.revision += 1;
       sendJson(res, 200, await withSessionToken(session));
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/tts") {
+      const body = (await readJsonBody(req)) as { text?: unknown; locale?: unknown };
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      const locParsed = LocaleCodeSchema.safeParse(body?.locale);
+      if (!text || text.length > 300 || !locParsed.success) {
+        sendError(res, 400, "INVALID_INPUT", "Invalid TTS request.");
+        return;
+      }
+      const tts = await sarvamClient.synthesizeSpeech({
+        text,
+        locale: locParsed.data,
+        speed: "normal",
+      });
+      sendJson(res, 200, tts);
       return;
     }
 

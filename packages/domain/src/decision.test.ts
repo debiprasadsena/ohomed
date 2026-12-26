@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { matchExtractedFieldsToCatalogue } from "./catalogue";
+import {
+  findMonographByComposition,
+  matchExtractedFieldsToCatalogue,
+  rankCandidatesByFragmentsAndClues,
+} from "./catalogue";
 import { evaluatePlayback, evaluateScan } from "./decision";
 
 describe("evaluateScan safety rules", () => {
@@ -143,27 +147,58 @@ describe("evaluateScan safety rules", () => {
       revision: 3,
       answers: [{ questionId: "q-partial-medicine-clue", answerValue: "Dolo 650" }],
     });
-    expect(step3.status).toBe("identified");
-    expect(step3.product?.brandName).toBe("Dolo 650");
+    expect(step3.status).toBe("needs_clarification");
+    expect(step3.question?.options.some((o) => o.value === "dolo-650")).toBe(true);
+
+    const step4 = evaluateScan({
+      scanId: "scan-loose-1",
+      extractedPack: { evidenceLineIds: [] },
+      hasPrescription: false,
+      revision: 4,
+      answers: [
+        { questionId: "q-partial-medicine-clue", answerValue: "Dolo 650" },
+        { questionId: "q-partial-pick-medicine", answerValue: "dolo-650" },
+      ],
+    });
+    expect(step4.status).toBe("identified");
+    expect(step4.product?.brandName).toBe("Dolo 650");
   });
 
-  it("skips redundant strength prompt for unique real-medicine photo scans", () => {
-    const scan = evaluateScan({
+  it("never auto-selects real medicines and requires user confirmation even for 1 match", () => {
+    const step1 = evaluateScan({
       scanId: "scan-real-dolo",
       extractedPack: {
         brandName: "Dolo 650",
         strength: "650 mg",
+        formulation: "Tablet",
+        ingredients: ["Paracetamol"],
         evidenceLineIds: ["L1"],
       },
       revision: 1,
       answers: [],
     });
-    expect(scan.status).toBe("identified");
-    expect(scan.product?.brandName).toBe("Dolo 650");
+    expect(step1.status).toBe("needs_clarification");
+    expect(step1.question?.options.length).toBeGreaterThanOrEqual(1);
+    expect(step1.question?.options[0]?.value).toBe("dolo-650");
+
+    const step2 = evaluateScan({
+      scanId: "scan-real-dolo",
+      extractedPack: {
+        brandName: "Dolo 650",
+        strength: "650 mg",
+        formulation: "Tablet",
+        ingredients: ["Paracetamol"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 2,
+      answers: [{ questionId: "q-confirm-medicine", answerValue: "dolo-650" }],
+    });
+    expect(step2.status).toBe("identified");
+    expect(step2.product?.brandName).toBe("Dolo 650");
   });
 
-  it("combines half-word strip fragments with spoken symptoms via RAG matcher", () => {
-    const scan = evaluateScan({
+  it("combines half-word strip fragments with spoken symptoms and requires confirmation", () => {
+    const step1 = evaluateScan({
       scanId: "scan-half-word-1",
       extractedPack: {
         partialFragments: ["MOL", "650"],
@@ -173,7 +208,117 @@ describe("evaluateScan safety rules", () => {
       revision: 2,
       answers: [{ questionId: "q-partial-medicine-clue", answerValue: "for fever" }],
     });
+    expect(step1.status).toBe("needs_clarification");
+    expect(step1.question?.options.some((o) => o.value === "dolo-650")).toBe(true);
+
+    const step2 = evaluateScan({
+      scanId: "scan-half-word-1",
+      extractedPack: {
+        partialFragments: ["MOL", "650"],
+        evidenceLineIds: ["L1"],
+      },
+      hasPrescription: false,
+      revision: 3,
+      answers: [
+        { questionId: "q-partial-medicine-clue", answerValue: "for fever" },
+        { questionId: "q-partial-pick-medicine", answerValue: "dolo-650" },
+      ],
+    });
+    expect(step2.status).toBe("identified");
+    expect(step2.product?.brandName).toBe("Dolo 650");
+  });
+
+  it("asks to scan other side when strength is unreadable, then advises pharmacist or ASHA worker", () => {
+    const step1 = evaluateScan({
+      scanId: "scan-no-strength",
+      extractedPack: {
+        brandName: "Dolo",
+        formulation: "Tablet",
+        evidenceLineIds: ["L1"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(step1.status).toBe("needs_clarification");
+    expect(step1.question?.id).toBe("q-scan-other-side");
+
+    const step2 = evaluateScan({
+      scanId: "scan-no-strength",
+      extractedPack: {
+        brandName: "Dolo",
+        formulation: "Tablet",
+        evidenceLineIds: ["L1"],
+      },
+      revision: 2,
+      answers: [{ questionId: "q-scan-other-side", answerValue: "cant_tell", cantTell: true }],
+    });
+    expect(step2.status).toBe("unresolved");
+    expect(step2.uncertainty?.nextUsefulAction).toContain("ASHA worker");
+  });
+
+  it("withholds dosage when formulation does not match", () => {
+    const scan = evaluateScan({
+      scanId: "scan-form-mismatch",
+      extractedPack: {
+        brandName: "Dolo 650",
+        strength: "650 mg",
+        formulation: "Syrup",
+        ingredients: ["Paracetamol"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 2,
+      answers: [{ questionId: "q-confirm-medicine", answerValue: "dolo-650" }],
+    });
     expect(scan.status).toBe("identified");
-    expect(scan.product?.brandName).toBe("Dolo 650");
+    expect(scan.nonPrescription?.applicable).toBe(false);
+  });
+
+  it("normalises units (0.5 g = 500 mg and 1000 mcg = 1 mg) and matches aliases", () => {
+    const halfGram = evaluateScan({
+      scanId: "scan-unit-g",
+      extractedPack: {
+        brandName: "Calpol 500",
+        strength: "0.5 g",
+        formulation: "Tablet",
+        ingredients: ["Paracetamol"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 2,
+      answers: [{ questionId: "q-confirm-medicine", answerValue: "calpol-500" }],
+    });
+    expect(halfGram.status).toBe("identified");
+    expect(halfGram.nonPrescription?.applicable).toBe(true);
+
+    const mcgMatch = evaluateScan({
+      scanId: "scan-unit-mcg",
+      extractedPack: {
+        brandName: "Glimy 1",
+        strength: "1000 mcg",
+        formulation: "Tablet",
+        ingredients: ["Glimepiride"],
+        evidenceLineIds: ["L1"],
+      },
+      revision: 1,
+      answers: [],
+    });
+    expect(mcgMatch.status).toBe("needs_clarification");
+    expect(mcgMatch.question?.options[0]?.value).toBe("amaryl-1");
+  });
+
+  it("resolves Layer 2 monographs by composition and scores symptom tags dynamically", () => {
+    const mono = findMonographByComposition(
+      [
+        { name: "Clavulanic Acid", strength: "125 mg" },
+        { name: "Amoxicillin", strength: "500 mg" },
+      ],
+      "Tablet"
+    );
+    expect(mono).toBeDefined();
+    expect(mono?.nonPrescription.applicable).toBe(false);
+
+    const ranked = rankCandidatesByFragmentsAndClues({
+      queryText: "loose motion dehydration",
+    });
+    expect(ranked[0]?.item.id).toBe("electral-ors");
   });
 });

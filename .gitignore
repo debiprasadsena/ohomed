@@ -12,7 +12,9 @@ coverage/
 .DS_Store
 private/
 uploads/
+scratch/
 docs/*
 !docs/assets/
 docs/assets/*
 !docs/assets/cover.png
+!docs/assets/screen-*.png

@@ -6,14 +6,32 @@ export const EN_UI_STRINGS = {
   chooseLanguageTitle: "Choose your native language",
   scrollHint: "Scroll to see more languages",
   continueBtn: "Continue",
-  homeHeadline: "Understand your medicine.",
-  pointAtPack: "Point at any pack",
-  hearVerifiedFacts: "Hear verified facts in your language",
+  goodMorning: "Good morning",
+  goodAfternoon: "Good afternoon",
+  goodEvening: "Good evening",
+  homeHeadline: "Know your medicine",
+  homeHealthHeadline: "Understand your health",
+  storyStepMedicine: "Scan medicine",
+  storyStepPrescription: "Scan prescription",
+  storyStepListen: "Hear medicine details",
+  homeScanListen: "Scan, listen",
+  homeDoseGuidance: "Hear clear medicine and dose guidance",
+  yourPrescription: "Your prescription",
+  rescanPrescription: "Rescan prescription",
+  rescanMedicine: "Rescan medicine",
+  prescribedMedicines: "Medicines on prescription",
+  homeSubtitle: "Get a better understanding of your medicines",
+  medicineCardLabel: "Medicine",
+  medicineCardHint: "Strip, box, or bottle",
+  prescriptionCardHint: "Photo or PDF",
+  pointAtPack: "Point at medicine or Rx",
+  hearVerifiedFacts: "Try with medicine and prescriptions.",
   scanMedicine: "Scan",
   uploadPhoto: "Upload",
   trySample: "Try a sample",
   confirmDoseFooter: "Always confirm doses with a doctor or pharmacist.",
   alignPackHint: "Hold the medicine inside the box",
+  alignRxHint: "Hold the full prescription inside the camera",
   packSteadyHint: "Scanning...",
   capturePack: "Capture",
   ohoSpeaking: "Oho is speaking",
@@ -138,56 +156,60 @@ export async function localizeScanResponse(
   if (locale === "en") return scan;
 
   const copy: ScanStateResponse = { ...scan };
+  const tasks: Array<Promise<void>> = [];
 
   if (scan.question) {
-    copy.question = {
-      ...scan.question,
-      prompt: await translateCached(scan.question.prompt, locale),
-      options: await Promise.all(
-        scan.question.options.map(async (opt) => ({
-          ...opt,
-          label: await translateCached(opt.label, locale),
-        }))
-      ),
-    };
+    const q = scan.question;
+    tasks.push(
+      Promise.all([
+        translateCached(q.prompt, locale),
+        Promise.all(q.options.map(async (opt) => ({ ...opt, label: await translateCached(opt.label, locale) }))),
+      ]).then(([prompt, options]) => {
+        copy.question = { ...q, prompt, options };
+      })
+    );
   }
 
   if (scan.learn) {
-    copy.learn = {
-      ...scan.learn,
-      commonUses: await Promise.all(scan.learn.commonUses.map((u) => translateCached(u, locale))),
-      precautions: await Promise.all(scan.learn.precautions.map((p) => translateCached(p, locale))),
-      sideEffects: await Promise.all(scan.learn.sideEffects.map((s) => translateCached(s, locale))),
-    };
+    const l = scan.learn;
+    tasks.push(
+      Promise.all([
+        Promise.all(l.commonUses.map((u) => translateCached(u, locale))),
+        Promise.all(l.precautions.map((p) => translateCached(p, locale))),
+        Promise.all(l.sideEffects.map((s) => translateCached(s, locale))),
+      ]).then(([commonUses, precautions, sideEffects]) => {
+        copy.learn = { ...l, commonUses, precautions, sideEffects };
+      })
+    );
   }
 
   if (scan.nonPrescription?.applicable) {
-    copy.nonPrescription = {
-      ...scan.nonPrescription,
-      generalLabelNote: scan.nonPrescription.generalLabelNote
-        ? await translateCached(scan.nonPrescription.generalLabelNote, locale)
-        : undefined,
-      directions: scan.nonPrescription.directions
-        ? await translateCached(scan.nonPrescription.directions, locale)
-        : undefined,
-      durationLimit: scan.nonPrescription.durationLimit
-        ? await translateCached(scan.nonPrescription.durationLimit, locale)
-        : undefined,
-    };
+    const np = scan.nonPrescription;
+    tasks.push(
+      Promise.all([
+        np.generalLabelNote ? translateCached(np.generalLabelNote, locale) : Promise.resolve(undefined),
+        np.directions ? translateCached(np.directions, locale) : Promise.resolve(undefined),
+        np.durationLimit ? translateCached(np.durationLimit, locale) : Promise.resolve(undefined),
+      ]).then(([generalLabelNote, directions, durationLimit]) => {
+        copy.nonPrescription = { ...np, generalLabelNote, directions, durationLimit };
+      })
+    );
   }
 
   if (scan.uncertainty) {
-    copy.uncertainty = {
-      ...scan.uncertainty,
-      missingOrConflictingField: await translateCached(
-        scan.uncertainty.missingOrConflictingField,
-        locale
-      ),
-      explanation: await translateCached(scan.uncertainty.explanation, locale),
-      nextUsefulAction: await translateCached(scan.uncertainty.nextUsefulAction, locale),
-    };
+    const u = scan.uncertainty;
+    tasks.push(
+      Promise.all([
+        translateCached(u.missingOrConflictingField, locale),
+        translateCached(u.explanation, locale),
+        translateCached(u.nextUsefulAction, locale),
+      ]).then(([missingOrConflictingField, explanation, nextUsefulAction]) => {
+        copy.uncertainty = { ...u, missingOrConflictingField, explanation, nextUsefulAction };
+      })
+    );
   }
 
+  await Promise.all(tasks);
   return copy;
 }
 
