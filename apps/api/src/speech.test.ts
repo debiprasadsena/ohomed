@@ -60,3 +60,23 @@ it("keeps guided Odia sections separate and preserves the label strengths", asyn
   expect(ingredients).not.toContain("Naxdom");
   expect(translate).not.toHaveBeenCalled();
 });
+
+it("keeps an unlisted label literal in Malayalam on screen and in speech", async () => {
+  const result = evaluateScan({scanId:"speech", revision:1, answers:[], packViews:[{
+    brandName:"Example 60K", formulation:"Capsule", evidenceLineIds:["L1"],
+    ingredients:["Example"], rawText:"Example 60K Capsule Example 10 mg",
+  }]});
+  const localized = await localizeScanResponse(result, "ml");
+  const panel = localized.uncertainty!;
+  expect(panel.heading).toContain("“Example 60K”");
+  expect(panel.explanation).toContain("സ്ഥിരീകരിച്ച");
+  expect(localized.product).toBeUndefined();
+  const synth = vi.spyOn(sarvamClient,"streamSpeech").mockResolvedValue(
+    new ReadableStream({ start(c) { c.enqueue(new Uint8Array([1])); c.close(); } })
+  );
+  const clip = speechClip("test", {...request, locale:"ml", section:"help"}, false, result);
+  while (!clip.done) await clip.changed;
+  expect(synth.mock.calls[0]?.[0].text).toBe(
+    [panel.heading, panel.explanation, panel.nextUsefulAction].join(" ")
+  );
+});

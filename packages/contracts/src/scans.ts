@@ -34,6 +34,7 @@ export const ScanQuestionOptionSchema = z.object({
 export const ScanQuestionSchema = z.object({
   id: z.string(),
   field: ClarificationFieldSchema,
+  printed: z.string().optional(),
   prompt: z.string(),
   inputModes: z.array(z.enum(["touch", "voice", "closeup"])),
   options: z.array(ScanQuestionOptionSchema),
@@ -103,6 +104,10 @@ export const UncertaintyPanelSchema = z.object({
     "wrong_subject",
     "unclear_subject",
   ]),
+  stripIssue: z.enum(["partial", "loose"]).optional(),
+  printed: z.string().optional(),
+  labelName: z.string().optional(),
+  heading: z.string().optional(),
   missingOrConflictingField: z.string(),
   explanation: z.string(),
   nextUsefulAction: z.string(),

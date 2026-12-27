@@ -87,10 +87,19 @@ describe("guided pack scans", () => {
     expect(read(blank).question?.id).toBe("pack-flip");
     expect(read(blank,blank,blank).uncertainty?.offerPharmacistHelp).toBe(true);
   });
-  it("reads an unknown label only with an explicit uncertainty warning", () => {
+  it("distinguishes a readable unlisted label from a verified product", () => {
     const result = read({...view,brandName:"ExampleBrand",ingredients:["Naproxen","Domperidone"],
       rawText:"ExampleBrand Naproxen 500 mg Domperidone 10 mg"});
     expect(result.product).toBeUndefined();
-    expect(result.uncertainty?.explanation).toContain("could not verify");
+    expect(result.uncertainty).toMatchObject({
+      reasonCode:"missing_source", labelName:"ExampleBrand", offerPharmacistHelp:true,
+      heading:"I read “ExampleBrand” on the label.",
+      explanation:"I don’t have verified information about this medicine yet.",
+    });
+  });
+  it("does not announce an unlisted name missing from the printed text", () => {
+    const result = read({...view,brandName:"ExampleBrand", ingredients:["Naproxen","Domperidone"]});
+    expect(result.question?.id).toBe("pack-closer");
+    expect(result.uncertainty?.labelName).toBeUndefined();
   });
 });

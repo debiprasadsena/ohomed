@@ -300,10 +300,6 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
       const body = await readJsonBody(req);
-      if (session.packViews) {
-        sendError(res, 400, "INVALID_INPUT", "Pack identification requires printed evidence.");
-        return;
-      }
       const parsed = SubmitAnswerRequestSchema.safeParse(body);
       if (!parsed.success) {
         sendError(res, 400, "INVALID_INPUT", "Invalid answer payload.");
@@ -311,6 +307,20 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       }
       if (parsed.data.revision !== session.revision) {
         sendError(res, 409, "STALE_REVISION", "Stale scan revision; please refresh.");
+        return;
+      }
+
+      if (session.packViews) {
+        // A user may stop collecting evidence, never supply an identity.
+        const question = evaluateScan(session).question;
+        if (!question?.allowCantTell || parsed.data.questionId !== question.id ||
+            !parsed.data.cantTell || parsed.data.answerValue !== "finish-strip") {
+          sendError(res, 400, "INVALID_INPUT", "Pack identification requires printed evidence.");
+          return;
+        }
+        session.finishedPack = true;
+        session.revision++;
+        sendJson(res, 200, await withSessionToken(session));
         return;
       }
 
@@ -507,8 +517,12 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         const reusable = Boolean(fixedHelp || current.product && !current.documentText &&
           ["identity","ingredients","product","uses","precautions","side_effects","refer","clarify"].includes(parsed.data.section) &&
           current.personalPrescription?.verificationState !== "simulated_verified");
+        const packDetails = reusable && session.packViews &&
+          ["identity","ingredients","product","uses","precautions","side_effects"].includes(parsed.data.section);
+        const labelHelp = parsed.data.section === "help" &&
+          (current.uncertainty?.labelName || current.uncertainty?.stripIssue || current.question?.id.startsWith("pack-"));
         const clip = speechClip(playback.textToSpeak, parsed.data, reusable,
-          reusable && session.packViews && ["identity","ingredients","product","uses","precautions","side_effects"].includes(parsed.data.section) ? current : undefined);
+          packDetails || labelHelp ? current : undefined);
         if (parsed.data.stream) {
           await clip.send(res);
           return;

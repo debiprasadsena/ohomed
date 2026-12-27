@@ -2823,8 +2823,7 @@ export const REAL_MONOGRAPHS: Record<string, MonographEntry> = {
         "Treats Vitamin D deficiency and supports bone and muscle strength."
       ],
       "precautions": [
-        "Usually taken ONCE A WEEK, not daily—do not take daily unless prescribed.",
-        "Take after a meal for better absorption."
+        "This is a high-strength supplement. Check your prescribed schedule with a doctor or pharmacist."
       ],
       "sideEffects": [
         "Rare nausea or constipation if taken in excess."
@@ -2834,7 +2833,7 @@ export const REAL_MONOGRAPHS: Record<string, MonographEntry> = {
     },
     "nonPrescription": {
       "applicable": false,
-      "generalLabelNote": "High-dose weekly supplement; confirm weekly schedule with your doctor.",
+      "generalLabelNote": "Confirm the prescribed schedule with your doctor.",
       "sourceReference": "CDSCO Clinical Guidance"
     }
   },
@@ -3398,6 +3397,336 @@ export const REAL_MONOGRAPHS: Record<string, MonographEntry> = {
       "applicable": false,
       "generalLabelNote": "Prescription injection; verify the exact product and dose with a clinician.",
       "sourceReference": "CDSCO · Recombinant Human Insulin 100 Units/ml"
+    }
+  },
+  "ammonium-chloride:60mg+chlorpheniramine:2.5mg+dextromethorphan:5mg+guaifenesin:50mg|syrup": {
+    "key": "ammonium-chloride:60mg+chlorpheniramine:2.5mg+dextromethorphan:5mg+guaifenesin:50mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Dextromethorphan",
+        "strength": "5 mg"
+      },
+      {
+        "name": "Chlorpheniramine",
+        "strength": "2.5 mg"
+      },
+      {
+        "name": "Guaifenesin",
+        "strength": "50 mg"
+      },
+      {
+        "name": "Ammonium Chloride",
+        "strength": "60 mg"
+      }
+    ],
+    "expectedStrength": "5 mg / 2.5 mg / 50 mg / 60 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "dry cough",
+      "allergy"
+    ],
+    "learn": {
+      "commonUses": [
+        "Symptomatic relief of dry, irritating, or allergic cough."
+      ],
+      "precautions": [
+        "May cause drowsiness; avoid alcohol and driving.",
+        "Do not use for children without a clinician's advice."
+      ],
+      "sideEffects": [
+        "Drowsiness, dry mouth, or stomach upset."
+      ],
+      "sourceReference": "Franco-Indian Grilinctus product page",
+      "revision": "https://www.francoindian.com/products/grilinctus.htm"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Cough syrup; use only as directed by a doctor or pharmacist.",
+      "sourceReference": "Franco-Indian product label"
+    }
+  },
+  "chlorpheniramine:4mg+dextromethorphan:10mg|syrup": {
+    "key": "chlorpheniramine:4mg+dextromethorphan:10mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Dextromethorphan",
+        "strength": "10 mg"
+      },
+      {
+        "name": "Chlorpheniramine",
+        "strength": "4 mg"
+      }
+    ],
+    "expectedStrength": "10 mg / 4 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "dry cough"
+    ],
+    "learn": {
+      "commonUses": [
+        "Symptomatic relief of dry, irritating cough."
+      ],
+      "precautions": [
+        "May cause drowsiness; avoid alcohol and driving.",
+        "Check with a clinician before use with antidepressants or sedatives."
+      ],
+      "sideEffects": [
+        "Drowsiness, dizziness, or dry mouth."
+      ],
+      "sourceReference": "Pfizer Corex DX product label",
+      "revision": "https://labeling.pfizer.com/ShowLabeling.aspx?id=14886"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription cough syrup; follow the prescribed dose.",
+      "sourceReference": "Pfizer product label"
+    }
+  },
+  "bromhexine:8mg+terbutaline:2.5mg|syrup": {
+    "key": "bromhexine:8mg+terbutaline:2.5mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Bromhexine",
+        "strength": "8 mg"
+      },
+      {
+        "name": "Terbutaline",
+        "strength": "2.5 mg"
+      }
+    ],
+    "expectedStrength": "8 mg / 2.5 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "phlegm",
+      "balgam"
+    ],
+    "learn": {
+      "commonUses": [
+        "Helps loosen mucus in a productive cough."
+      ],
+      "precautions": [
+        "Use under medical advice, especially with heart disease, high blood pressure, or thyroid disease."
+      ],
+      "sideEffects": [
+        "Nausea, tremor, or fast heartbeat."
+      ],
+      "sourceReference": "Franco-Indian Grilinctus-BM product information",
+      "revision": "https://ijcp.in/Admin/CMS/PDF/8.CaseReport_IJCPJan2023.pdf"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription expectorant/bronchodilator syrup; confirm the dose with a clinician.",
+      "sourceReference": "Product label"
+    }
+  },
+  "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup": {
+    "key": "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Ambroxol",
+        "strength": "30 mg"
+      },
+      {
+        "name": "Guaifenesin",
+        "strength": "50 mg"
+      },
+      {
+        "name": "Levosalbutamol",
+        "strength": "1 mg"
+      }
+    ],
+    "expectedStrength": "30 mg / 50 mg / 1 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "phlegm",
+      "balgam",
+      "chest"
+    ],
+    "learn": {
+      "commonUses": [
+        "Helps loosen mucus and ease wheezing with a wet or chesty cough."
+      ],
+      "precautions": [
+        "Use under medical advice, particularly with heart disease, high blood pressure, or diabetes."
+      ],
+      "sideEffects": [
+        "Tremor, fast heartbeat, nausea, or headache."
+      ],
+      "sourceReference": "Mankind Asthakind-LS product information",
+      "revision": "https://www.mkcpharma.in/product/asthakind-ls"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription bronchodilator syrup; use only as directed.",
+      "sourceReference": "Mankind product information"
+    }
+  },
+  "ambroxol:15mg+salbutamol:1mg|syrup": {
+    "key": "ambroxol:15mg+salbutamol:1mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Ambroxol",
+        "strength": "15 mg"
+      },
+      {
+        "name": "Salbutamol",
+        "strength": "1 mg"
+      }
+    ],
+    "expectedStrength": "15 mg / 1 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "phlegm",
+      "wheezing"
+    ],
+    "learn": {
+      "commonUses": [
+        "Helps loosen mucus and open the airways in prescribed cough conditions."
+      ],
+      "precautions": [
+        "Use with caution in heart disease, high blood pressure, thyroid disease, or diabetes."
+      ],
+      "sideEffects": [
+        "Tremor, palpitations, headache, or nausea."
+      ],
+      "sourceReference": "Aristo Ambrodil-S product listing",
+      "revision": "https://www.aristopharma.co.in/products/page/2/"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription bronchodilator syrup; confirm the dose with a clinician.",
+      "sourceReference": "Aristo product listing"
+    }
+  },
+  "bromhexine:2mg+guaifenesin:50mg+terbutaline:1.25mg|syrup": {
+    "key": "bromhexine:2mg+guaifenesin:50mg+terbutaline:1.25mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Bromhexine",
+        "strength": "2 mg"
+      },
+      {
+        "name": "Guaifenesin",
+        "strength": "50 mg"
+      },
+      {
+        "name": "Terbutaline",
+        "strength": "1.25 mg"
+      }
+    ],
+    "expectedStrength": "2 mg / 50 mg / 1.25 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "phlegm",
+      "balgam"
+    ],
+    "learn": {
+      "commonUses": [
+        "Helps loosen mucus in a productive cough."
+      ],
+      "precautions": [
+        "Use under medical advice, especially for children or people with heart disease."
+      ],
+      "sideEffects": [
+        "Nausea, tremor, or fast heartbeat."
+      ],
+      "sourceReference": "Mankind Asthakind product listing",
+      "revision": "https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription cough syrup; follow the label or clinician's instructions.",
+      "sourceReference": "Mankind product list"
+    }
+  },
+  "chlorpheniramine:2mg+dextromethorphan:10mg+phenylephrine:5mg|syrup": {
+    "key": "chlorpheniramine:2mg+dextromethorphan:10mg+phenylephrine:5mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Dextromethorphan",
+        "strength": "10 mg"
+      },
+      {
+        "name": "Chlorpheniramine",
+        "strength": "2 mg"
+      },
+      {
+        "name": "Phenylephrine",
+        "strength": "5 mg"
+      }
+    ],
+    "expectedStrength": "10 mg / 2 mg / 5 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "cold",
+      "nasal congestion"
+    ],
+    "learn": {
+      "commonUses": [
+        "Temporary relief of dry cough and associated cold symptoms."
+      ],
+      "precautions": [
+        "May cause drowsiness or raise blood pressure; use cautiously with hypertension."
+      ],
+      "sideEffects": [
+        "Drowsiness, dry mouth, dizziness, or palpitations."
+      ],
+      "sourceReference": "Glenmark Ascoril-D product information",
+      "revision": "https://rb.indianrailways.gov.in/public/ourOrganization/public/pdf/Glenmark%20Pharmaceuticals%20Ltd_c4bd1e13_1761619971409.pdf"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Cough-and-cold syrup; use only as directed by a doctor or pharmacist.",
+      "sourceReference": "Glenmark product information"
+    }
+  },
+  "ambroxol:30mg|syrup": {
+    "key": "ambroxol:30mg|syrup",
+    "genericIngredients": [
+      {
+        "name": "Ambroxol",
+        "strength": "30 mg"
+      }
+    ],
+    "expectedStrength": "30 mg per 5 ml",
+    "expectedFormulation": "Syrup",
+    "symptomTags": [
+      "cough",
+      "khansi",
+      "phlegm",
+      "balgam"
+    ],
+    "learn": {
+      "commonUses": [
+        "Helps loosen and clear mucus in a productive cough."
+      ],
+      "precautions": [
+        "Use under medical advice for children, pregnancy, or persistent cough."
+      ],
+      "sideEffects": [
+        "Nausea, stomach upset, or dry mouth."
+      ],
+      "sourceReference": "Aristo Ambrodil product listing",
+      "revision": "https://www.aristopharma.co.in/products/page/2/"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Cough expectorant; follow the label or clinician's instructions.",
+      "sourceReference": "Aristo product listing"
     }
   }
 };

@@ -232,6 +232,9 @@ export interface ExtractedPackFields {
   partialFragments?: string[];
   rawText?: string;
   partialOrLoose?: boolean;
+  cutStrip?: boolean;
+  looseTablet?: boolean;
+  printedManufacturer?: string;
   frontSideOnly?: boolean;
   notMedicine?: boolean;
   unclearSubject?: boolean;

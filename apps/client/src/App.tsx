@@ -6,9 +6,10 @@ import { guidanceLabel, scanLabels } from "./components/scanLabels";
 import { MedicineResult } from "./components/MedicineResult";
 import { detectGtin } from "./lib/barcode";
 import { createPortraitCheck, hasGlare, hasWrittenPage, printRegion } from "./lib/quality";
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, AudioLines, Camera, Check, FlipHorizontal2, Focus, Sun, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
-import { missingSubject, type ScanTarget, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse, type VoiceTopic } from "@ohomed/contracts";
+import { ScanGuidance, confirmCapture, type Cue } from "./lib/scanGuidance";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, AudioLines, Camera, Check, FlipHorizontal2, Focus, Hand, ZoomIn, Sun, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
+import { noMoreViews, stripText, missingSubject, type ScanTarget, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse, type VoiceTopic } from "@ohomed/contracts";
 import { AnimatedSymbol } from "./components/AnimatedSymbol";
 import { MedicineMagnifierLoader } from "./components/MedicineMagnifierLoader";
 import { LanguagePill } from "./components/LanguagePill";
@@ -236,16 +237,26 @@ export function App() {
   }
   const lastFrame = useRef<Uint8Array | null>(null);
   const followUp = activeScan?.question?.id.startsWith("pack-") ? activeScan : undefined;
+  const targeted = followUp?.question?.id === "pack-name" || followUp?.question?.id === "pack-composition";
   const cameraPrompt = showMissing ? (noDetail || unclear ? "unclear" : "wrong") : cameraTarget === "prescription" ? "alignRxHint"
     : captureHint === guidance[locale].glare ? "glare"
     : captureHint === guidance[locale].steady ? "steady"
     : captureHint === guidance[locale].closer ? "closer"
     : followUp?.question?.id === "pack-flip" ? "flip"
     : followUp ? "closer" : "alignPackHint";
-  function playCameraPrompt() {
-    if (showMissing) void apiClient.speakMissing(cameraTarget,locale,noDetail || unclear);
-    else void mediaPlayer.play(`/prompts/${locale}-${cameraPrompt}.mp3`).catch(() => {});
-  }
+  const coach = useMemo(() => new ScanGuidance(), [phase, cameraTarget, locale]);
+  const isIntro = cameraPrompt === "alignPackHint" || cameraPrompt === "alignRxHint";
+  const isFollowUp = followUp && !captureHint && !showMissing;
+  const cue: Cue = {
+    id: isFollowUp ? `view-${followUp.revision}-${cameraPrompt}` : cameraPrompt,
+    kind: isIntro ? "intro" : isFollowUp ? "followUp" : "correction",
+    play: () => showMissing
+      ? apiClient.speakMissing(cameraTarget, locale, noDetail || unclear)
+      : isFollowUp && targeted ? mediaPlayer.play(signal => apiClient.streamPlayback({
+          scanId: followUp.scanId, revision: followUp.revision, locale, speed: "normal", section: "help",
+        }, signal))
+      : mediaPlayer.play(`/prompts/${locale}-${cameraPrompt}.mp3`),
+  };
   const playbackEpochRef = useRef(0);
 
   const stopAllAudio = () => {
@@ -373,10 +384,14 @@ export function App() {
   }, [phase,locale,scanVoice]);
 
   useEffect(() => {
-    if (!scanVoice || phase !== "camera" || busy || !visible || picking || scanFailed || cameraError) return;
-    playCameraPrompt();
-    return () => mediaPlayer.stop();
-  }, [scanVoice, phase, cameraPrompt, locale, busy, visible, picking, scanFailed, cameraError, followUp?.revision]);
+    return () => coach.observe();
+  }, [coach]);
+
+  useEffect(() => {
+    const active = scanVoice && phase === "camera" && !busy && visible && !picking &&
+      !scanFailed && !cameraError && !packReady;
+    coach.observe(active ? cue : undefined);
+  }, [coach, scanVoice, phase, cue.id, busy, visible, picking, scanFailed, cameraError, packReady]);
 
   useEffect(() => {
     setCaptureHint(null);
@@ -528,14 +543,15 @@ export function App() {
       // Lack of detail is a framing hint only. A manual capture still goes
       // through the normal evidence checks, even on a low-contrast pack.
       emptyCount = !hasDetail && isSteady ? emptyCount + 1 : 0;
-      if (!followUp && emptyCount === (portrait ? 5 : 12)) setNoDetail(true);
-      if (hasDetail || !isSteady) setNoDetail(false);
+      // Keep the short local distance hint for an out-of-focus pack instead
+      // of replacing it with a longer spoken rejection after a few frames.
+      setNoDetail(!followUp && (portrait || documentMode) && emptyCount >= (portrait ? 5 : 12));
       if (cameraTarget === "pack" && clearFrames >= 3 && warmup >= 8) {
         if (!isSteady) setCaptureHint(guidance[locale].steady);
         else if (!hasDetail) setCaptureHint(followUp ? null : guidance[locale].closer);
       }
       if (hasDetail && isSteady) {
-        if (cameraTarget === "pack" && clearFrames >= 3) setCaptureHint(guidance[locale].steady);
+        setCaptureHint(null);
         steadyCount += 1;
         setPackReady(true);
         if (cameraTarget === "pack") {
@@ -581,8 +597,10 @@ export function App() {
     if (params.source !== "sample") setScanModePending(params.scanMode ?? cameraTarget);
     const generation = ++scanGeneration.current;
     setVoiceTranscript(null);
-    stopAllAudio();
-    mediaPlayer.unlock();
+    if (params.source !== "camera") {
+      stopAllAudio();
+      mediaPlayer.unlock();
+    }
     setBusy(true);
     setPreviewImageUri(params.imageUri ?? null);
     setAudioError(false);
@@ -606,6 +624,7 @@ export function App() {
         consentAccepted: true,
         locale,
       }, request.signal);
+      if (params.source === "camera") await coach.finish();
       if (generation !== scanGeneration.current) return;
       if (scan.uncertainty?.reasonCode === "wrong_subject" || scan.uncertainty?.reasonCode === "unclear_subject") {
         setPreviewImageUri(previewImageUri);
@@ -644,7 +663,8 @@ export function App() {
 
   const submitPrescriptionDataUrl = async (dataUrl: string, automaticFrame?: Uint8Array) => {
     if (!activeScan) return;
-    stopAllAudio();
+    const generation = scanGeneration.current;
+    if (phase !== "camera") stopAllAudio();
     setBusy(true);
     setError(null);
     setCameraError(null);
@@ -653,6 +673,8 @@ export function App() {
         revision: activeScan.revision,
         prescriptionDataUrl: dataUrl,
       });
+      if (phase === "camera") await coach.finish();
+      if (generation !== scanGeneration.current) return;
       if (updated.uncertainty?.reasonCode === "wrong_subject" || updated.uncertainty?.reasonCode === "unclear_subject") {
         requestNewView("prescription", updated.uncertainty.reasonCode, automaticFrame, updated.uncertainty.detectedSubject);
         return;
@@ -721,6 +743,7 @@ export function App() {
     const isDoc = cameraTarget === "prescription";
     const maxDim = isDoc || followUp ? 1440 : 1080;
     const frame = best ?? cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
+    setPackReady(false);
     if (!frame) {
       setCaptureHint(guidance[locale].steady);
       return;
@@ -730,6 +753,8 @@ export function App() {
       setCaptureHint(guidance[locale].steady);
       return;
     }
+    coach.observe();
+    confirmCapture(scanVoice && !coach.speaking);
     setCaptureHint(null);
     if (cameraTarget === "prescription" && activeScan?.status === "needs_prescription") {
       await submitPrescriptionDataUrl(frame.dataUrl, automaticFrame);
@@ -765,7 +790,7 @@ export function App() {
     const current = () => epoch === playbackEpochRef.current && activeLocaleRef.current === locale;
     try {
       if (document.hidden || !current()) return;
-      await mediaPlayer.play(prompt?.startsWith("pack-")
+      await mediaPlayer.play(prompt === "pack-flip" || prompt === "pack-closer"
         ? `/prompts/${locale}-${prompt === "pack-flip" ? "flip" : "closer"}.mp3`
         : signal => apiClient.streamPlayback({
           scanId: scan.scanId, revision: scan.revision, locale, speed, section,
@@ -779,7 +804,10 @@ export function App() {
   };
 
   const submitAnswer = async (answerValue: string, cantTell = false) => {
-    if (!activeScan?.question) return;
+    if (!activeScan?.question || busy || scanPending.current) return;
+    const finishing = answerValue === "finish-strip";
+    const generation = scanGeneration.current;
+    if (finishing) scanPending.current = true;
     if (answerValue === "rescan_back") {
       stopAllAudio();
       setPhase("camera");
@@ -796,12 +824,19 @@ export function App() {
         answerValue,
         cantTell,
       });
+      if (generation !== scanGeneration.current) return;
       setActiveScan(updated);
-      void playScanAudio(updated);
+      if (finishing) setPhase("scan");
+      if (!finishing || scanVoice) void playScanAudio(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit answer.");
+      if (generation !== scanGeneration.current) return;
+      if (finishing) setPhase("scan");
+      setError(finishing ? labels.failed : err instanceof Error ? err.message : "Could not submit answer.");
     } finally {
-      setBusy(false);
+      if (generation === scanGeneration.current) {
+        if (finishing) scanPending.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -1031,8 +1066,10 @@ export function App() {
     const instruction = cameraPrompt === "wrong" || cameraPrompt === "unclear" ? rejection.explanation + " " + rejection.nextUsefulAction :
       cameraPrompt === "alignRxHint" || cameraPrompt === "alignPackHint"
       ? t(cameraPrompt) : guidance[locale][cameraPrompt];
-    const hint = cameraError ? labels.camera : showMissing ? instruction : captureHint ?? instruction;
-    const HintIcon = cameraPrompt === "glare" ? Sun : cameraPrompt === "flip" ? FlipHorizontal2 : Focus;
+    const hint = cameraError ? labels.camera : showMissing ? instruction :
+      captureHint ?? (targeted ? followUp.question!.prompt : instruction);
+    const HintIcon = cameraPrompt === "glare" ? Sun : cameraPrompt === "flip" ? FlipHorizontal2
+      : cameraPrompt === "steady" ? Hand : cameraPrompt === "closer" ? ZoomIn : Focus;
     return (
       <div className="camera-root" lang={locale}>
         <video hidden={!!cameraError} ref={videoRef} playsInline muted className="camera-video" />
@@ -1041,13 +1078,16 @@ export function App() {
             <button className="camera-icon" onClick={restartToHome} aria-label={t("closeBtn")}><X/></button>
             {followUp ? <div className="camera-history">
               {previewImageUri && <img src={previewImageUri} alt=""/>}
-              <span>{labels.more}</span>
+              <span>{followUp.question?.printed
+                ? <><strong>“{followUp.question.printed}”</strong> {stripText[locale].partial}</>
+                : labels.more}</span>
               <b>{followUp.revision+1}/3</b>
             </div> : !activeScan ? (
               <div className="camera-mode-switch" role="group" aria-label={t("scanMedicine")}>
                 {(["pack", "prescription"] as const).map(target =>
                   <button key={target} aria-pressed={cameraTarget === target} disabled={busy || picking}
                     className="camera-mode-pill" onClick={() => {
+                      if (target !== cameraTarget) mediaPlayer.stop();
                       mediaPlayer.unlock();
                       setCaptureHint(null);
                       setScanFailed(false);
@@ -1077,12 +1117,19 @@ export function App() {
             {cameraError && <Camera size={52}/>}
           </div>
           <div className="camera-bottom-wrap">
-            {!cameraError && !scanFailed && !showMissing && <div className="camera-auto" data-ready={packReady}>
+            {followUp?.question?.allowCantTell ?
+              <button className="strip-finish" disabled={busy || picking}
+                onClick={() => void submitAnswer("finish-strip", true)}>{noMoreViews[locale]}</button> :
+              !cameraError && !scanFailed && !showMissing && <div className="camera-auto" data-ready={packReady}>
               {packReady ? <Check size={16}/> : <i/>}{labels.auto}
             </div>}
-            <div className="camera-hint" data-missing={showMissing} role="status">
+            <div className="camera-hint" data-missing={showMissing} role="status" aria-live={scanVoice && !cameraError && !scanFailed ? "off" : "polite"}>
               {!cameraError && <HintIcon size={21}/>}
               <span>{hint}</span>
+              {!cameraError && !scanFailed &&
+                <button className="camera-icon camera-replay" disabled={busy || picking || packReady}
+                  aria-label={t("listen") + " · " + guidanceLabel[locale]}
+                  onClick={() => coach.replay(cue)}><RotateCcw size={19}/></button>}
             </div>
             <div className="camera-actions">
               {!cameraError && !scanFailed && <button className="camera-icon camera-voice" role="switch"
@@ -1113,7 +1160,7 @@ export function App() {
           if (followUp) { stopAllAudio(); setCameraTarget("pack"); setPhase("camera"); }
           else restartScan("camera");
         }}
-        upload={handleUpload} listen={toggleSpeak} speaking={isSpeaking} audioError={audioError} error={error}/>
+        finish={() => void submitAnswer("finish-strip", true)} upload={handleUpload} listen={toggleSpeak} speaking={isSpeaking} audioError={audioError} error={error}/>
       {busyLoaderOverlay}
     </>;
   }
@@ -1241,7 +1288,7 @@ export function App() {
                 : activeScan.status === "needs_clarification"
                   ? t("lookAtPack")
                   : activeScan.status === "unresolved"
-                    ? t("cannotConfirm")
+                    ? activeScan.uncertainty?.heading ?? t("cannotConfirm")
                     : activeScan.product?.productId === "scanned-prescription" ||
                         lastScanMode === "prescription"
                       ? t("yourPrescription")

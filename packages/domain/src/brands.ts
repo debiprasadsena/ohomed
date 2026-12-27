@@ -1879,5 +1879,645 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     ],
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-12"
+  },
+  "lumia-60k": {
+    "id": "lumia-60k",
+    "brandName": "Lumia 60K",
+    "monographKey": "cholecalciferol-vitamin-d3:60000iu|capsule",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Lumia 60K capsule strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "d-well-aq": {
+    "id": "d-well-aq",
+    "brandName": "D Well AQ",
+    "monographKey": "cholecalciferol-vitamin-d3:60000iu|capsule",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "D Well AQ capsule strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "dolima-d3": {
+    "id": "dolima-d3",
+    "brandName": "Dolima D3",
+    "monographKey": "cholecalciferol-vitamin-d3:60000iu|capsule",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Dolima D3 capsule strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "uprise-d3-60k": {
+    "id": "uprise-d3-60k",
+    "brandName": "Uprise-D3 60K",
+    "monographKey": "cholecalciferol-vitamin-d3:60000iu|capsule",
+    "manufacturer": "Alkem Laboratories Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Uprise-D3 60K capsule strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://www.1mg.com/drugs/918999"
+  },
+  "teleact-40": {
+    "id": "teleact-40",
+    "brandName": "Teleact 40",
+    "monographKey": "telmisartan:40mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Teleact 40 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "tigatel-40": {
+    "id": "tigatel-40",
+    "brandName": "Tigatel 40",
+    "monographKey": "telmisartan:40mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Tigatel 40 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "rozavel-10": {
+    "id": "rozavel-10",
+    "brandName": "Rozavel 10",
+    "monographKey": "rosuvastatin:10mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Rozavel 10 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "aztor-10": {
+    "id": "aztor-10",
+    "brandName": "Aztor 10",
+    "monographKey": "atorvastatin:10mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Aztor 10 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "storvas-10": {
+    "id": "storvas-10",
+    "brandName": "Storvas 10",
+    "monographKey": "atorvastatin:10mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Storvas 10 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "teczine-5": {
+    "id": "teczine-5",
+    "brandName": "Teczine 5",
+    "monographKey": "levocetirizine:5mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Teczine 5 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "covance-50": {
+    "id": "covance-50",
+    "brandName": "Covance 50",
+    "monographKey": "losartan:50mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Covance 50 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://sunpharma.com/india-products/"
+  },
+  "amlip-5": {
+    "id": "amlip-5",
+    "brandName": "Amlip 5",
+    "monographKey": "amlodipine:5mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Amlip 5 amlodipine tablet strip",
+    "aliases": [
+      "Amlip-5"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "amlip-at": {
+    "id": "amlip-at",
+    "brandName": "Amlip AT",
+    "monographKey": "amlodipine:5mg+atenolol:50mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Amlip AT amlodipine and atenolol tablet strip",
+    "aliases": [
+      "Amlip-AT"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "cosart-50": {
+    "id": "cosart-50",
+    "brandName": "Cosart 50",
+    "monographKey": "losartan:50mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Cosart 50 losartan tablet strip",
+    "aliases": [
+      "Cosart-50"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "zaart-50": {
+    "id": "zaart-50",
+    "brandName": "Zaart 50",
+    "monographKey": "losartan:50mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Zaart 50 losartan tablet strip",
+    "aliases": [
+      "Zaart-50"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "rosugard-10": {
+    "id": "rosugard-10",
+    "brandName": "Rosugard 10",
+    "monographKey": "rosuvastatin:10mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Rosugard 10 rosuvastatin tablet strip",
+    "aliases": [
+      "Rosugard-10"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "telgard-40": {
+    "id": "telgard-40",
+    "brandName": "Telgard 40",
+    "monographKey": "telmisartan:40mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Telgard 40 telmisartan tablet strip",
+    "aliases": [
+      "Telgard-40"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "telgard-h": {
+    "id": "telgard-h",
+    "brandName": "Telgard H",
+    "monographKey": "hydrochlorothiazide:12.5mg+telmisartan:40mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Telgard H telmisartan and hydrochlorothiazide tablet strip",
+    "aliases": [
+      "Telgard-H"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "clopicard-ap-75": {
+    "id": "clopicard-ap-75",
+    "brandName": "Clopicard AP 75",
+    "monographKey": "aspirin:75mg+clopidogrel:75mg|capsule",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Clopicard AP 75 aspirin and clopidogrel capsule strip",
+    "aliases": [
+      "Clopicard-AP 75"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.cipla.com/generic-product-list"
+  },
+  "amlokind-5": {
+    "id": "amlokind-5",
+    "brandName": "Amlokind 5",
+    "monographKey": "amlodipine:5mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Amlokind 5 amlodipine tablet strip",
+    "aliases": [
+      "Amlokind-5"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/amlokind-5mg-tablet"
+  },
+  "brutacef-200": {
+    "id": "brutacef-200",
+    "brandName": "Brutacef 200",
+    "monographKey": "cefixime:200mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Brutacef 200 cefixime tablet strip",
+    "aliases": [
+      "Brutacef-200"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/brutacef-200-mg-tablet-10-s"
+  },
+  "zady-500": {
+    "id": "zady-500",
+    "brandName": "Zady 500",
+    "monographKey": "azithromycin:500mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Zady 500 azithromycin tablet strip",
+    "aliases": [
+      "Zady-500"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/zady-500mg-tablet"
+  },
+  "mefkind-spas": {
+    "id": "mefkind-spas",
+    "brandName": "Mefkind-Spas",
+    "monographKey": "dicyclomine:10mg+mefenamic-acid:250mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Mefkind-Spas dicyclomine and mefenamic acid tablet strip",
+    "aliases": [
+      "Mefkind Spas"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/mefkind-spas-tablet"
+  },
+  "mahacef-oz-new": {
+    "id": "mahacef-oz-new",
+    "brandName": "Mahacef-OZ New",
+    "monographKey": "ofloxacin:200mg+ornidazole:500mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Mahacef-OZ New ofloxacin and ornidazole tablet strip",
+    "aliases": [
+      "Mahacef OZ New",
+      "Mahacef-OZ"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/mahacef-oz-new-tablet-10-s"
+  },
+  "thyronorm-100": {
+    "id": "thyronorm-100",
+    "brandName": "Thyronorm 100",
+    "monographKey": "levothyroxine:100mcg|tablet",
+    "manufacturer": "Abbott India Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Thyronorm 100 levothyroxine tablet bottle",
+    "aliases": [
+      "Thyronorm-100"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/thyronorm-100mcg-tab-100-s"
+  },
+  "pantakind-40": {
+    "id": "pantakind-40",
+    "brandName": "Pantakind 40",
+    "monographKey": "pantoprazole:40mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Delayed release",
+    "packPhotoAlt": "Pantakind 40 pantoprazole tablet strip",
+    "aliases": [
+      "Pantakind-40",
+      "Pantakind 40 mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/pantakind-40mg-tablet-15s"
+  },
+  "pantakind-dsr": {
+    "id": "pantakind-dsr",
+    "brandName": "Pantakind-DSR",
+    "monographKey": "domperidone:30mg+pantoprazole:40mg|capsule",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Delayed release",
+    "packPhotoAlt": "Pantakind DSR domperidone and pantoprazole capsule strip",
+    "aliases": [
+      "Pantakind DSR",
+      "Pantakind-DSR"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf"
+  },
+  "dolokind-100": {
+    "id": "dolokind-100",
+    "brandName": "Dolokind 100",
+    "monographKey": "aceclofenac:100mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Dolokind 100 aceclofenac tablet strip",
+    "aliases": [
+      "Dolokind",
+      "Dolokind-100"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/dolokind-tablet"
+  },
+  "dolokind-plus": {
+    "id": "dolokind-plus",
+    "brandName": "Dolokind Plus",
+    "monographKey": "aceclofenac:100mg+paracetamol:325mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Dolokind Plus aceclofenac and paracetamol tablet strip",
+    "aliases": [
+      "Dolokind-Plus"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf"
+  },
+  "dolokind-mr": {
+    "id": "dolokind-mr",
+    "brandName": "Dolokind-MR",
+    "monographKey": "aceclofenac:100mg+chlorzoxazone:250mg+paracetamol:325mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Dolokind MR aceclofenac paracetamol and chlorzoxazone tablet strip",
+    "aliases": [
+      "Dolokind MR",
+      "Dolokind-MR"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf"
+  },
+  "metatime-500": {
+    "id": "metatime-500",
+    "brandName": "Metatime 500",
+    "monographKey": "metformin:500mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Metatime 500 metformin tablet strip",
+    "aliases": [
+      "Metatime-500",
+      "Metatime 500 mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/metatime-500mg-tablet"
+  },
+  "glimestar-1": {
+    "id": "glimestar-1",
+    "brandName": "Glimestar 1",
+    "monographKey": "glimepiride:1mg|tablet",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Glimestar 1 glimepiride tablet strip",
+    "aliases": [
+      "Glimestar-1",
+      "Glimestar 1 mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/glimestar-1mg-tablet"
+  },
+  "calchek-5": {
+    "id": "calchek-5",
+    "brandName": "Calchek 5",
+    "monographKey": "amlodipine:5mg|tablet",
+    "manufacturer": "Ipca Laboratories Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Calchek 5 amlodipine tablet strip",
+    "aliases": [
+      "Calchek-5",
+      "Calchek 5 mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.ipcalabs.com/pharmaceutical-formulations-manufacturers-india/"
+  },
+  "azifast-500": {
+    "id": "azifast-500",
+    "brandName": "Azifast 500",
+    "monographKey": "azithromycin:500mg|tablet",
+    "manufacturer": "Ipca Laboratories Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Azifast 500 azithromycin tablet strip",
+    "aliases": [
+      "Azifast-500",
+      "Azifast 500 mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.ipcalabs.com/pharmaceutical-formulations-manufacturers-india/"
+  },
+  "grilinctus": {
+    "id": "grilinctus",
+    "brandName": "Grilinctus",
+    "monographKey": "ammonium-chloride:60mg+chlorpheniramine:2.5mg+dextromethorphan:5mg+guaifenesin:50mg|syrup",
+    "manufacturer": "Franco-Indian Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Grilinctus cough syrup bottle",
+    "aliases": [
+      "Grilinctus Syrup",
+      "Grilinctus cough syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.francoindian.com/products/grilinctus.htm"
+  },
+  "grilinctus-dx": {
+    "id": "grilinctus-dx",
+    "brandName": "Grilinctus-DX",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg|syrup",
+    "manufacturer": "Franco-Indian Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Grilinctus DX cough syrup bottle",
+    "aliases": [
+      "Grilinctus DX",
+      "Grilinctus-Dx"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.1mg.com/drugs/grilinctus-dx-syrup-334852"
+  },
+  "grilinctus-bm": {
+    "id": "grilinctus-bm",
+    "brandName": "Grilinctus-BM",
+    "monographKey": "bromhexine:8mg+terbutaline:2.5mg|syrup",
+    "manufacturer": "Franco-Indian Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Grilinctus BM cough syrup bottle",
+    "aliases": [
+      "Grilinctus BM",
+      "Grilinctus-BM Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://ijcp.in/Admin/CMS/PDF/8.CaseReport_IJCPJan2023.pdf"
+  },
+  "grilinctus-ls": {
+    "id": "grilinctus-ls",
+    "brandName": "Grilinctus-LS",
+    "monographKey": "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup",
+    "manufacturer": "Franco-Indian Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Grilinctus LS cough syrup bottle",
+    "aliases": [
+      "Grilinctus LS",
+      "Grilinctus-LS Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://ijcp.in/Admin/CMS/PDF/8.CaseReport_IJCPJan2023.pdf"
+  },
+  "corex-dx": {
+    "id": "corex-dx",
+    "brandName": "Corex DX",
+    "monographKey": "chlorpheniramine:4mg+dextromethorphan:10mg|syrup",
+    "manufacturer": "Pfizer Ltd India",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Corex DX cough syrup bottle",
+    "aliases": [
+      "Corex-DX",
+      "Corex DX Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://labeling.pfizer.com/ShowLabeling.aspx?id=14886"
+  },
+  "asthakind-ls": {
+    "id": "asthakind-ls",
+    "brandName": "Asthakind-LS",
+    "monographKey": "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Asthakind LS cough syrup bottle",
+    "aliases": [
+      "Asthakind LS",
+      "Asthakind-LS Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.mkcpharma.in/product/asthakind-ls"
+  },
+  "asthakind": {
+    "id": "asthakind",
+    "brandName": "Asthakind",
+    "monographKey": "bromhexine:2mg+guaifenesin:50mg+terbutaline:1.25mg|syrup",
+    "manufacturer": "Mankind Pharma Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Asthakind cough syrup bottle",
+    "aliases": [
+      "Asthakind Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf"
+  },
+  "ascoril-d": {
+    "id": "ascoril-d",
+    "brandName": "Ascoril-D",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg+phenylephrine:5mg|syrup",
+    "manufacturer": "Glenmark Pharmaceuticals Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ascoril D cough syrup bottle",
+    "aliases": [
+      "Ascoril D",
+      "Ascoril-D Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://rb.indianrailways.gov.in/public/ourOrganization/public/pdf/Glenmark%20Pharmaceuticals%20Ltd_c4bd1e13_1761619971409.pdf"
+  },
+  "ascoril-d-junior": {
+    "id": "ascoril-d-junior",
+    "brandName": "Ascoril-D Junior",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg+phenylephrine:5mg|syrup",
+    "manufacturer": "Glenmark Pharmaceuticals Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ascoril D Junior cough syrup bottle",
+    "aliases": [
+      "Ascoril D Junior",
+      "Ascoril-D Junior Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://dca.telangana.gov.in/open_record.php?ID=84"
+  },
+  "ascoril-d-plus": {
+    "id": "ascoril-d-plus",
+    "brandName": "Ascoril-D Plus",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg+phenylephrine:5mg|syrup",
+    "manufacturer": "Glenmark Pharmaceuticals Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ascoril D Plus cough syrup bottle",
+    "aliases": [
+      "Ascoril D Plus",
+      "Ascoril-D+"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://dca.telangana.gov.in/open_record.php?ID=84"
+  },
+  "ambrodil-s": {
+    "id": "ambrodil-s",
+    "brandName": "Ambrodil-S",
+    "monographKey": "ambroxol:15mg+salbutamol:1mg|syrup",
+    "manufacturer": "Aristo Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ambrodil S cough syrup bottle",
+    "aliases": [
+      "Ambrodil S",
+      "Ambrodil-S Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.apollopharmacy.in/medicine/ambrodil-s-syrup-100ml"
+  },
+  "ambrodil-lx": {
+    "id": "ambrodil-lx",
+    "brandName": "Ambrodil-LX",
+    "monographKey": "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup",
+    "manufacturer": "Aristo Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ambrodil LX cough syrup bottle",
+    "aliases": [
+      "Ambrodil LX",
+      "Ambrodil-LX Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.aristopharma.co.in/products/page/2/"
+  },
+  "ambrodil-d": {
+    "id": "ambrodil-d",
+    "brandName": "Ambrodil-D",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg|syrup",
+    "manufacturer": "Aristo Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ambrodil D cough syrup bottle",
+    "aliases": [
+      "Ambrodil D",
+      "Ambrodil-D Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.aristopharma.co.in/products/page/2/"
+  },
+  "ambrodil-d-junior": {
+    "id": "ambrodil-d-junior",
+    "brandName": "Ambrodil-D Junior",
+    "monographKey": "chlorpheniramine:2mg+dextromethorphan:10mg|syrup",
+    "manufacturer": "Aristo Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ambrodil D Junior cough syrup bottle",
+    "aliases": [
+      "Ambrodil D Junior",
+      "Ambrodil-D Junior Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.aristopharma.co.in/products/page/2/"
+  },
+  "ascoril-ls-plus": {
+    "id": "ascoril-ls-plus",
+    "brandName": "Ascoril-LS Plus",
+    "monographKey": "ambroxol:30mg+guaifenesin:50mg+levosalbutamol:1mg|syrup",
+    "manufacturer": "Glenmark Pharmaceuticals Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ascoril LS Plus cough syrup bottle",
+    "aliases": [
+      "Ascoril LS+",
+      "Ascoril-LS Plus"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://rb.indianrailways.gov.in/public/ourOrganization/public/pdf/Glenmark%20Pharmaceuticals%20Ltd_c4bd1e13_1761619971409.pdf"
+  },
+  "ambrodil": {
+    "id": "ambrodil",
+    "brandName": "Ambrodil",
+    "monographKey": "ambroxol:30mg|syrup",
+    "manufacturer": "Aristo Pharmaceuticals Pvt Ltd",
+    "releaseType": "Syrup",
+    "packPhotoAlt": "Ambrodil cough syrup bottle",
+    "aliases": [
+      "Ambrodil Syrup"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "https://www.aristopharma.co.in/products/page/2/"
   }
 };

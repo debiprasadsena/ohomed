@@ -142,6 +142,33 @@ describe("OhoMed API contracts", () => {
       parse.mockRestore();transcribe.mockRestore();classify.mockRestore();synth.mockRestore();vi.unstubAllEnvs();
     }
   });
+  it("lets a Malayalam speaker finish a cut strip early without supplying a product", async () => {
+    vi.stubEnv("SARVAM_API_KEY","offline-test");
+    const parse = vi.spyOn(sarvamClient,"parseDocument").mockResolvedValueOnce({
+      provider:"sarvam_doc_ai", lines:[], extracted:{cutStrip:true, evidenceLineIds:["L1"],
+        partialFragments:["olo 650"], rawText:"olo 650 Tablets Paracetamol IP 650 mg"},
+    });
+    try {
+      const first = await (await request(baseUrl+"/api/scans", {method:"POST", body:JSON.stringify({
+        source:"camera", scanMode:"pack", locale:"ml", consentAccepted:true,
+        imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })})).json();
+      expect(first.question).toMatchObject({id:"pack-name",allowCantTell:true,printed:"Paracetamol IP 650 mg"});
+      expect(first.question.prompt).toContain("പേരും");
+      const answer = (answerValue:string) => request(baseUrl+"/api/scans/"+first.scanId+"/answers",{
+        method:"POST", headers:{"X-OhoMed-Session":first.sessionToken},body:JSON.stringify({
+          revision:1,questionId:first.question.id,cantTell:true,answerValue,
+        }),
+      });
+      expect((await answer("Dolo 650")).status).toBe(400);
+      const done = await (await answer("finish-strip")).json();
+      expect(done).toMatchObject({revision:2,status:"unresolved",
+        uncertainty:{stripIssue:"partial",printed:"Paracetamol IP 650 mg"}});
+      expect(done.uncertainty.explanation).toContain("തിരിച്ചറിയാനായില്ല");
+      expect(done.product).toBeUndefined();
+      expect((await answer("finish-strip")).status).toBe(409);
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
   it("guides a flip, retains the scan, rejects stale views and streams before completion", async () => {
     vi.stubEnv("SARVAM_API_KEY", "offline-test");
     const parse = vi.spyOn(sarvamClient, "parseDocument")

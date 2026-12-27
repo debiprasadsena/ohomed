@@ -16,6 +16,8 @@
   display:flex;gap:10px;align-items:center;padding:7px 12px 7px 7px;
   border-radius:18px;background:#10241fdf;color:white;line-height:1.4;font-weight:600;font-size:15px;
 }
+.camera-history span {overflow-wrap:anywhere;font-size:14px}
+.camera-history strong {display:block;color:#aeebc6}
 .camera-history img {width:44px;height:44px;object-fit:cover;border-radius:12px}
 .camera-history b {color:#aeebc6;white-space:nowrap}
 .camera-stage {flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;color:white;position:relative;z-index:-1}
@@ -35,11 +37,14 @@
   display:flex;flex-direction:column;align-items:center;color:white;
   background:linear-gradient(transparent,#05110fe0 45%);padding:16px 18px max(20px,env(safe-area-inset-bottom));
 }
+.strip-finish {min-height:44px;padding:8px 16px;border-radius:24px;color:white;background:#0a1715df;border:1px solid #ffffff66;font-weight:600}
 .camera-auto,.camera-hint {display:flex;align-items:center;justify-content:center;gap:8px}
 .camera-auto {border-radius:18px;background:#0a1715cc;font-size:14px;padding:6px 14px;min-height:32px}
 .camera-auto i {width:8px;height:8px;border-radius:50%;background:#98e5b7}
 .camera-auto[data-ready=true] {background:#14593f}
 .camera-hint {min-height:76px;font-size:18px;line-height:1.4;text-align:center;font-weight:600;max-width:390px;padding:8px 0}
+.camera-hint .camera-replay {width:44px;height:44px;background:#ffffff18;border:1px solid #ffffff42}
+.camera-replay:active {background:#ffffff38}
 .camera-hint svg {flex:none;color:#bdefd3}
 .camera-actions {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;max-width:380px}
 .camera-actions .btn-primary {grid-column:1/-1}
@@ -61,7 +66,7 @@
   min-height:100dvh;margin:auto;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:22px;position:relative;text-align:center;overflow-wrap:anywhere;
 }
-.scan-stage h1 {font-size:clamp(24px,6vw,30px);line-height:1.35;letter-spacing:-.02em}
+.scan-stage h1 {overflow-wrap:anywhere;font-size:clamp(24px,6vw,30px);line-height:1.35;letter-spacing:-.02em}
 .scan-stage p {font-size:18px;line-height:1.55;margin-top:12px}
 .scan-close {width:48px;height:48px;color:#144838;background:#ffffffa8;border-radius:50%;display:grid;place-items:center}
 .scan-progress .scan-close {position:absolute;top:max(16px,env(safe-area-inset-top));left:18px}
@@ -72,6 +77,10 @@
 }
 .scan-snapshot img {width:44px;height:44px;border-radius:50%;object-fit:cover}
 .scan-retry {color:#16392d;gap:18px}
+.review-names {color:#265747;font-size:15px}
+.review-names button,.review-names a {color:inherit;text-decoration:underline;padding:10px;min-height:44px}
+.review-names button:disabled {text-decoration:none}
+.review-names div {display:flex;justify-content:center;flex-wrap:wrap}
 .scan-retry .scan-close {align-self:flex-start;margin-bottom:auto}
 .scan-review {position:relative}
 .scan-review img {display:block;width:min(62vw,260px);height:clamp(104px,22dvh,190px);object-fit:contain;border-radius:24px;background:#fff;border:5px solid #fff;box-shadow:0 8px 32px #0e38231c}

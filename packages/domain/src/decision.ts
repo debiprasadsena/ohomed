@@ -2,7 +2,7 @@ import { prescriptionSections } from "./prescription";
 import { hasPrescriptionEvidence, possiblePrescription, splitEvidence } from "./subject";
 import { evaluatePack } from "./pack";
 import {
-  LANGUAGE_CAPABILITIES, missingSubject, prescriptionHeading,
+  LANGUAGE_CAPABILITIES, missingSubject, prescriptionHeading, speakUncertainty,
   type PrescriptionSection,
   type LocaleCode,
   type PlaybackRequest,
@@ -22,6 +22,7 @@ import {
 
 export interface ScanSessionInput {
   packViews?: ExtractedPackFields[];
+  finishedPack?: boolean;
   scanId: string;
   scanMode?: "pack" | "prescription";
   sampleId?: string;
@@ -94,7 +95,7 @@ function buildUncertainty(
  */
 export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
   if (input.documentSections) return prescriptionResult(input, input.documentSections);
-  if (input.packViews?.length) return evaluatePack(input.scanId, input.revision, input.packViews);
+  if (input.packViews?.length) return evaluatePack(input.scanId, input.revision, input.packViews, input.finishedPack);
   const scenario = input.sampleId ? FICTIONAL_SAMPLES[input.sampleId] : undefined;
 
   let candidates: CatalogueItem[] = [];
@@ -405,7 +406,7 @@ export function evaluatePlayback(
     return {
       allowed: true,
       locale: request.locale,
-      textToSpeak: `${scan.uncertainty.explanation} ${scan.uncertainty.nextUsefulAction}`,
+      textToSpeak: speakUncertainty(scan.uncertainty),
       revision: scan.revision,
     };
   }

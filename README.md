@@ -6,17 +6,44 @@
 
 OhoMed is an accessible, voice-and-touch medicine companion built with **Sarvam AI** for a progressive rural India (created for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)). Scan the printed side of a medicine pack and hear the result in your language. The camera asks for another view when the label is incomplete.
 
-The current catalogue release contains **150 brand records, 85 ingredient monographs and 120 OCR aliases**. This is an expanded starter catalogue, not a complete list of India's essential medicines. Match accuracy, medical content and translations require review before clinical use. The app does not contain the licensed CDSCO dataset.
+The current catalogue contains **200 branded medicine products**. This is the number of distinct brand-strength-form records that OhoMed can try to recognise; it is not a count of every medicine sold in India or a market-share ranking. Several brands can share one ingredient monograph. The catalogue is an expanding starter set, not a complete list of India's essential medicines.
+
+## Services and APIs used
+
+- **[Sarvam AI](https://www.sarvam.ai/)** — the main AI service. OhoMed uses Sarvam Document AI for prescription/PDF OCR, Saaras speech-to-text for mixed-language voice questions, Sarvam chat models for bounded extraction and answer generation, Prism for topic safety classification, Bulbul v4 Flash for localized speech, and Sarvam Translate for language translation. These requests use the server-side `SARVAM_API_KEY`.
+- **[openFDA Drug Label API](https://open.fda.gov/apis/drug/label/)** — optional catalogue-enrichment verification when running `npm run catalog:import -- --fetch-fda`; it is not required at runtime and does not identify a medicine from a photo.
+- **Browser platform APIs** — camera and microphone capture, audio playback, file/PDF upload, and optional `BarcodeDetector` support. These run on the user’s device; no separate camera or barcode vendor is used.
+- **[PDF.js](https://mozilla.github.io/pdf.js/)** — local PDF rendering and page extraction in the prescription/PDF scanner.
+- **[Google Fonts](https://fonts.google.com/)** — Plus Jakarta Sans typography loaded by the web client.
+- **[Google Maps](https://maps.google.com/)** — the “find a nearby pharmacy” link opens a Maps search; OhoMed does not call the Maps API or store location data.
+- **[Vercel](https://vercel.com/)** — supported deployment target for the bundled API; local development and tests do not depend on Vercel.
+
+Medicine data is reviewed from official manufacturer lists, CDSCO/NLEM and Jan Aushadhi references, and pharmacy listings for exact strengths. Those are catalogue sources, not runtime services.
+
+## Cut strips and incomplete labels
+
+For a cut blister, OhoMed checks the complete printed brand, dosage form and every ingredient with its strength. Separate views can contribute composition lines only when each carries the same complete brand. Conflicting evidence blocks a match. A fragment, tablet appearance, manufacturer or barcode cannot confirm a product by itself. The scanner can quote a single legible ingredient and amount without identifying the medicine. “That’s all I have” ends a cut-strip scan early. Loose pills require their original packaging.
+
+When an unlisted label is readable, the user can choose to save its name in the current browser tab. The review list contains names only. Download the JSON before closing the tab. Clear saved names on shared phones and treat downloads as sensitive. No report is uploaded automatically.
+
+Run `npm run --silent catalog:review -- report1.json report2.json` on consented exports. This lists names by number of reporting files and flags similar names for review. It never changes the catalogue. Verify exact brand, formulation, strength, release type and source with a pharmacist before importing. Never use lookalike results as substitutions.
 
 ## Current catalogue release
 
-- Added a final batch of reviewed, high-use Indian brand mappings, including Dolo 500, ParaCIP 500, IBUgesic 400, OCid 20, Telsartan 40, Telartan 40, Amlodac 5, Glycomet 500, Eltroxin 50 and Thyrox 50.
+- The generated catalogue contains **200 brand records, 93 ingredient monographs and 182 OCR aliases**.
+- It covers tablets, capsules, syrups and other liquids, drops, inhalers, injections, creams, ointments and sachets.
+- The latest batch adds common cough liquids such as Grilinctus, Grilinctus-DX, Grilinctus-BM, Grilinctus-LS, Corex DX, Asthakind, Ascoril-D and Ambrodil variants.
 - Brand aliases normalize common OCR variations such as missing hyphens, spacing, casing and strength formatting.
-- New entries reuse reviewed ingredient monographs and preserve the printed strength and formulation required for a match.
+- New entries preserve the printed strength and formulation required for a match; unclear labels remain unresolved and route to a pharmacist or ASHA worker.
 - Run `npm run catalog:import` after editing `scripts/data/indian-common-medicines.json` to regenerate the typed catalogue.
-- The catalogue remains intentionally smaller than the National List of Essential Medicines; future additions will be reviewed in batches with source references.
 
-Release verification: **97 automated tests passed**, type checks passed, and both the Vercel API and production web builds completed successfully.
+### Data sources and provenance
+
+Every seed record keeps a `sourceRevision` link. The catalogue uses official manufacturer product lists and labels where available, including [Sun Pharma](https://sunpharma.com/wp-content/uploads/2021/04/INDIA-BUSINESS-product-List-1.pdf), [Cipla](https://www.cipla.com/generic-product-list), [Mankind](https://www.mankindpharma.com/wp-content/uploads/2024/12/Product-List-1.pdf), [IPCA](https://ipca.com/wp-content/pdf/Product-List-for-Medical-Professionals.pdf), [Franco-Indian](https://www.francoindian.com/products/grilinctus.htm), [Pfizer/Corex](https://labeling.pfizer.com/ShowLabeling.aspx?id=14886), and [Glenmark](https://rb.indianrailways.gov.in/public/ourOrganization/public/pdf/Glenmark%20Pharmaceuticals%20Ltd_c4bd1e13_1761619971409.pdf). Exact strengths may also be cross-checked against pharmacy listings. [CDSCO's NLEM 2022](https://cdsco.gov.in/opencms/opencms/en/consumer/Essential-Medicines/) and [Jan Aushadhi's product list](https://janaushadhi.gov.in/) are reference sources for generic medicines, not brand-popularity rankings.
+
+Sources support catalogue review and provenance; they do not make OhoMed a licensed CDSCO database or guarantee that every product is currently stocked in every location.
+
+Automated checks use simulated recognition and speech responses. They do not measure accuracy on real packaging.
 
 See the [change log](CHANGELOG.md) for updates since the last push and the results of the label comparison.
 

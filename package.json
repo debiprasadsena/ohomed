@@ -14,7 +14,8 @@
     "build:web": "npm run export:web --workspace=@ohomed/client",
     "build:api": "npm run build --workspace=@ohomed/api",
     "build:api:vercel": "esbuild apps/api/src/vercel-entry.ts --bundle --platform=node --format=esm --target=node22 --outfile=api/index.mjs",
-    "catalog:import": "tsx scripts/import-medicines.ts",
+    "catalog:import": "node --import tsx scripts/import-medicines.ts",
+    "catalog:review": "node --import tsx scripts/review-medicines.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present"

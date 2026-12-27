@@ -1,4 +1,4 @@
-import { guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
+import { speakUncertainty, stripText, stripHelp, unlistedLabel, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { sarvamClient } from "../sarvam/client.js";
 
 export const EN_UI_STRINGS = {
@@ -165,10 +165,18 @@ export async function localizeScanResponse(
   scan: ScanStateResponse,
   locale: LocaleCode
 ): Promise<ScanStateResponse> {
+  if (scan.uncertainty?.stripIssue) {
+    return { ...scan, uncertainty: stripHelp(locale, scan.uncertainty.stripIssue, scan.uncertainty.printed) };
+  }
+  if (scan.uncertainty?.reasonCode === "missing_source" && scan.uncertainty.labelName) {
+    return { ...scan, uncertainty: unlistedLabel(locale, scan.uncertainty.labelName) };
+  }
   if (locale === "en") return scan;
 
   if (scan.question?.id.startsWith("pack-")) {
-    const prompt = guidance[locale][scan.question.id === "pack-flip" ? "flip" : "closer"];
+    const prompt = scan.question.id === "pack-name" ? stripText[locale].name :
+      scan.question.id === "pack-composition" ? stripText[locale].composition :
+      guidance[locale][scan.question.id === "pack-flip" ? "flip" : "closer"];
     return { ...scan, question: { ...scan.question, prompt,
       options: scan.question.options.map(option => ({ ...option, label: prompt })) } };
   }
@@ -233,6 +241,12 @@ export async function localizeScanResponse(
 // Share the display's sentence translations, preserving the catalogue numbers
 // and ingredient names literally. Never speak a partially translated warning.
 export async function packNarration(scan: ScanStateResponse, locale: LocaleCode, section = "product") {
+  if (section === "help") {
+    const localized = await localizeScanResponse(scan, locale);
+    if (localized.question) return localized.question.prompt;
+    const message = localized.uncertainty;
+    if (message) return speakUncertainty(message);
+  }
   const {product, learn} = scan;
   if (!product || !learn) throw new Error("Missing product");
   const ui = UI_TRANSLATIONS[locale];

@@ -51,7 +51,7 @@ export function unrelatedPack(view: ExtractedPackFields): boolean {
   const evidence = splitEvidence([view.rawText ?? ""]);
   if (evidence.ambiguous) return false;
   if (view.notMedicine && !drugLine.test(evidence.lines.join(" "))) return true;
-  if (view.frontSideOnly || view.partialOrLoose || view.barcodeProductId) return false;
+  if (view.frontSideOnly || view.cutStrip || view.partialOrLoose || view.barcodeProductId) return false;
   return !(view.brandName?.trim() || view.ingredients?.length || view.strength?.trim() ||
     view.formulation?.trim() || view.partialFragments?.length || drugLine.test(evidence.lines.join(" ")));
 }

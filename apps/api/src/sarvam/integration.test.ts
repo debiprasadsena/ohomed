@@ -66,6 +66,34 @@ describe("Sarvam request contracts with simulated responses", () => {
       expect(doc.extracted?.isPrescription).toBe(text.startsWith("Rx"));
       expect(http).toHaveBeenCalledTimes(3);
     });
+  it("carries only printed fragments through pack parsing and does not complete a name", async () => {
+    http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+      cutStrip:true, partialFragments:["olo 650"], printedManufacturer:"Micro Labs",
+      lines:["olo 650","Tablets","Paracetamol IP 650 mg","Micro Labs"],
+    })}}]}));
+    const doc = await sarvamClient.parseDocument({...photo,scanMode:"pack"});
+    expect(doc.extracted).toMatchObject({cutStrip:true,partialFragments:["olo 650"],printedManufacturer:"Micro Labs"});
+    const scan = evaluateScan({scanId:"s",revision:1,answers:[],packViews:[doc.extracted!]});
+    expect(scan.question?.id).toBe("pack-name");
+    expect(scan.product).toBeUndefined();
+  });
+  it("keeps comma-separated IU amounts intact from the image through matching", async () => {
+    http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+      cutStrip:true, brandName:"Lumia 60K", ingredients:["Cholecalciferol 60,000 IU"],
+      lines:["Lumia 60K Capsules", "Cholecalciferol IP 60,000 IU"],
+    })}}]}));
+    const doc = await sarvamClient.parseDocument({...photo,scanMode:"pack"});
+    const scan = evaluateScan({scanId:"s",revision:1,answers:[],packViews:[doc.extracted!]});
+    expect(scan.product?.productId).toBe("lumia-60k");
+  });
+  it("discards any invented fields on a loose pill", async () => {
+    http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+      looseTablet:true,brandName:"Dolo 650",lines:["Dolo 650 Tablets Paracetamol 650 mg"],
+    })}}]}));
+    const doc = await sarvamClient.parseDocument({...photo,scanMode:"pack"});
+    expect(doc.extracted?.looseTablet).toBe(true);
+    expect(JSON.stringify(doc)).not.toContain("Dolo");
+  });
   it("keeps only the switch hint for a prescription in pack mode", async () => {
     http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
       isPrescription:true, lines:["Patient: Private", "Rx", "Tab Naxdom 500"],
