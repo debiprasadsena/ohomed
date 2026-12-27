@@ -126,11 +126,15 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "id": "glycomet-500",
     "brandName": "Glycomet 500",
     "monographKey": "metformin:500mg|tablet",
-    "manufacturer": "USV Pvt Ltd",
+    "manufacturer": "USV Private Limited",
     "releaseType": "Immediate release",
-    "packPhotoAlt": "Glycomet 500 mg Metformin tablet strip",
+    "packPhotoAlt": "Glycomet 500 Metformin 500 mg tablet strip",
+    "aliases": [
+      "Glycomet 500mg",
+      "Glycomet-500"
+    ],
     "labelStatus": "current",
-    "sourceRevision": "in-rx-2026-01"
+    "sourceRevision": "in-cat-2026-12"
   },
   "glycomet-850": {
     "id": "glycomet-850",
@@ -671,6 +675,11 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "manufacturer": "Aristo Pharmaceuticals",
     "releaseType": "Gastro-resistant",
     "packPhotoAlt": "Pantop 40 mg Pantoprazole tablet strip",
+    "aliases": [
+      "Pantop-40",
+      "Pantop 40mg",
+      "Pantop-40 mg"
+    ],
     "packColor": "#fef3e7",
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-02"
@@ -1025,6 +1034,10 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "manufacturer": "Cipla Ltd",
     "releaseType": "Immediate release",
     "packPhotoAlt": "Azee 500 mg Azithromycin tablet strip",
+    "aliases": [
+      "Azee-500",
+      "Azee 500mg"
+    ],
     "packColor": "#e8f1fb",
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-02"
@@ -1401,6 +1414,10 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "manufacturer": "Abbott India",
     "releaseType": "Immediate release",
     "packPhotoAlt": "Thyronorm 50 mcg Levothyroxine bottle/strip",
+    "aliases": [
+      "Thyronorm-50",
+      "Thyronorm 50mcg"
+    ],
     "packColor": "#e8f1fb",
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-02"
@@ -1434,6 +1451,10 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "manufacturer": "Cipla Ltd",
     "releaseType": "Metered dose inhaler",
     "packPhotoAlt": "Asthalin 100 mcg Salbutamol rescue inhaler",
+    "aliases": [
+      "Asthalin HFA",
+      "Asthalin 100 mcg inhaler"
+    ],
     "packColor": "#e8f1fb",
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-02"
@@ -1655,5 +1676,208 @@ export const REAL_BRANDS: Record<string, BrandEntry> = {
     "packColor": "#f4eef8",
     "labelStatus": "current",
     "sourceRevision": "in-cat-2026-02"
+  },
+  "naxdom-500": {
+    "id": "naxdom-500",
+    "brandName": "Naxdom 500",
+    "monographKey": "domperidone:10mg+naproxen:500mg|tablet",
+    "manufacturer": "Check the manufacturer on the strip",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Naxdom 500 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://www.1mg.com/drugs/naxdom-500-tablet-677272"
+  },
+  "naxdom-250": {
+    "id": "naxdom-250",
+    "brandName": "Naxdom 250",
+    "monographKey": "domperidone:10mg+naproxen:250mg|tablet",
+    "manufacturer": "Check the manufacturer on the strip",
+    "releaseType": "Check pack",
+    "packPhotoAlt": "Naxdom 250 tablet strip",
+    "labelStatus": "current",
+    "sourceRevision": "https://www.1mg.com/drugs/naxdom-250-tablet-675808"
+  },
+  "losar-50": {
+    "id": "losar-50",
+    "brandName": "Losar 50",
+    "monographKey": "losartan:50mg|tablet",
+    "manufacturer": "Torrent Pharmaceuticals Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Losar 50 Losartan 50 mg tablet strip",
+    "aliases": [
+      "Losar-50",
+      "Losar 50mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "repace-50": {
+    "id": "repace-50",
+    "brandName": "Repace 50",
+    "monographKey": "losartan:50mg|tablet",
+    "manufacturer": "Sun Pharmaceutical Industries Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Repace 50 Losartan 50 mg tablet strip",
+    "aliases": [
+      "Repace-50",
+      "Repace 50mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "actrapid-100": {
+    "id": "actrapid-100",
+    "brandName": "Actrapid 100 IU/ml",
+    "monographKey": "human-insulin:100iu/ml|injection",
+    "manufacturer": "Novo Nordisk India Pvt Ltd",
+    "releaseType": "Solution for injection",
+    "packPhotoAlt": "Actrapid human insulin 100 IU per ml injection",
+    "aliases": [
+      "Actrapid 100IU/ml",
+      "Actrapid 100 IU/mL",
+      "Actrapid HM"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "huminsulin-r-100": {
+    "id": "huminsulin-r-100",
+    "brandName": "Huminsulin R 100 IU/ml",
+    "monographKey": "human-insulin:100iu/ml|injection",
+    "manufacturer": "Eli Lilly and Company India Pvt Ltd",
+    "releaseType": "Solution for injection",
+    "packPhotoAlt": "Huminsulin R human insulin 100 IU per ml injection",
+    "aliases": [
+      "Huminsulin R 100IU/ml",
+      "Huminsulin R 100 IU/mL"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "dolo-500": {
+    "id": "dolo-500",
+    "brandName": "Dolo 500",
+    "monographKey": "paracetamol:500mg|tablet",
+    "manufacturer": "Micro Labs Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Dolo 500 Paracetamol 500 mg tablet strip",
+    "aliases": [
+      "Dolo-500",
+      "Dolo 500mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "paracip-500": {
+    "id": "paracip-500",
+    "brandName": "ParaCIP 500",
+    "monographKey": "paracetamol:500mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "ParaCIP 500 Paracetamol 500 mg tablet strip",
+    "aliases": [
+      "Paracip 500",
+      "ParaCIP 500mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "ibugesic-400": {
+    "id": "ibugesic-400",
+    "brandName": "IBUgesic 400",
+    "monographKey": "ibuprofen:400mg|tablet",
+    "manufacturer": "Cipla Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "IBUgesic 400 Ibuprofen 400 mg tablet strip",
+    "aliases": [
+      "Ibugesic 400",
+      "IBUgesic-400"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "ocid-20": {
+    "id": "ocid-20",
+    "brandName": "OCid 20",
+    "monographKey": "omeprazole:20mg|capsule",
+    "manufacturer": "Zydus Cadila",
+    "releaseType": "Delayed release",
+    "packPhotoAlt": "OCid 20 Omeprazole 20 mg capsule strip",
+    "aliases": [
+      "Ocid 20",
+      "OCid-20"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "telsartan-40": {
+    "id": "telsartan-40",
+    "brandName": "Telsartan 40",
+    "monographKey": "telmisartan:40mg|tablet",
+    "manufacturer": "Dr. Reddy's Laboratories Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Telsartan 40 Telmisartan 40 mg tablet strip",
+    "aliases": [
+      "Telsartan-40",
+      "Telsartan 40mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "amlodac-5": {
+    "id": "amlodac-5",
+    "brandName": "Amlodac 5",
+    "monographKey": "amlodipine:5mg|tablet",
+    "manufacturer": "Zydus Cadila",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Amlodac 5 Amlodipine 5 mg tablet strip",
+    "aliases": [
+      "Amlodac-5",
+      "Amlodac 5mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "eltroxin-50": {
+    "id": "eltroxin-50",
+    "brandName": "Eltroxin 50",
+    "monographKey": "levothyroxine:50mcg|tablet",
+    "manufacturer": "GlaxoSmithKline Pharmaceuticals Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Eltroxin 50 Levothyroxine 50 mcg tablet bottle",
+    "aliases": [
+      "Eltroxin 50mcg",
+      "Eltroxin-50"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "thyrox-50": {
+    "id": "thyrox-50",
+    "brandName": "Thyrox 50",
+    "monographKey": "levothyroxine:50mcg|tablet",
+    "manufacturer": "Macleods Pharmaceuticals Pvt Ltd",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Thyrox 50 Levothyroxine 50 mcg tablet bottle",
+    "aliases": [
+      "Thyrox-50",
+      "Thyrox 50mcg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
+  },
+  "telartan-40": {
+    "id": "telartan-40",
+    "brandName": "Telartan 40",
+    "monographKey": "telmisartan:40mg|tablet",
+    "manufacturer": "Check the manufacturer on the strip",
+    "releaseType": "Immediate release",
+    "packPhotoAlt": "Telartan 40 Telmisartan 40 mg tablet strip",
+    "aliases": [
+      "Telartan-40",
+      "Telartan 40mg"
+    ],
+    "labelStatus": "current",
+    "sourceRevision": "in-cat-2026-12"
   }
 };

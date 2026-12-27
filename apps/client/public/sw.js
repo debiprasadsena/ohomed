@@ -1,6 +1,6 @@
 // Cache only the static app shell; never cache /api/* or private scan media.
-const CACHE_NAME = "ohomed-shell-v1";
-const SHELL_URLS = ["/", "/manifest.webmanifest", "/symbol-brand.svg"];
+const CACHE_NAME = "ohomed-shell-v2";
+const SHELL_URLS = ["/", "/manifest.webmanifest", "/favicon.svg?v=2", "/favicon-32.png", "/favicon-192.png", "/favicon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -12,7 +12,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("ohomed-shell-") && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();

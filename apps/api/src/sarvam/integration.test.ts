@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { evaluatePlayback, evaluateScan } from "@ohomed/domain";
+import { guidance, type LocaleCode } from "@ohomed/contracts";
+import { documentLines } from "./document.js";
+import { sarvamClient } from "./client.js";
+
+const page = { page_num:1, blocks:[
+  {text:"Calpol 500",reading_order:2},
+  {text:"Naxdom 500",reading_order:1},
+]};
+const result = (doc:object) => ({status:"completed",documents:[doc]});
+
+describe("document evidence", () => {
+  it("reads each page and block in order and separates table rows", () => {
+    const second = {page_num:2,blocks:[{text:"<table><tr><td>A</td></tr><tr><td>B</td></tr></table>"}]};
+    expect(documentLines(result({pages:[second,page]})))
+      .toEqual(["Naxdom 500","Calpol 500","","A |","B |"]);
+  });
+  it("rejects partial or missing pages", () => {
+    expect(documentLines(result({pages:[page],partial:true}))).toEqual([]);
+    expect(documentLines(result({pages:[page],page_count:2}))).toEqual([]);
+    expect(documentLines(result({pages:[{...page,status:"failed"}]}))).toEqual([]);
+  });
+  it("never turns a prescription into a single pack, a verified dose, or private autoplay", () => {
+    const scan = evaluateScan({scanId:"rx",scanMode:"prescription",answers:[],revision:1,
+      extractedPack:{isPrescription:true,evidenceLineIds:[],prescriptionSummary:"Rx\nTab Naxdom 500\nTab Calpol 500"}});
+    expect(scan.product?.productId).toBe("scanned-prescription");
+    expect(scan.personalPrescription?.verificationState).toBe("held");
+    expect(scan.personalPrescription?.dose).toBeUndefined();
+    const req = {scanId:"rx",locale:"en",speed:"normal",section:"document"} as const;
+    expect(evaluatePlayback(scan,req).allowed).toBe(false);
+    expect(evaluatePlayback(scan,{...req,section:"product"}).textToSpeak).not.toContain("Naxdom");
+    expect(evaluatePlayback(scan,{...req,confirmedPrivatePlayback:true}).textToSpeak).toContain("Calpol 500");
+  });
+});
+
+describe("Sarvam request contracts with simulated responses", () => {
+  const http = vi.fn<typeof fetch>();
+  beforeEach(() => {
+    vi.stubEnv("SARVAM_API_KEY","mock");
+    vi.stubGlobal("fetch",http);
+  });
+  afterEach(() => {
+    http.mockReset();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const photo = { imageBase64:"AA==",mimeType:"image/jpeg",locale:"en",mode:"mixed",scanMode:"prescription" } as const;
+  it.each([
+    ["A man wearing a blue shirt and glasses",false],
+    ["Shopping list: rice, soap",false],
+    ["Rx\nTab Naxdom 500\nThe image shows a woman",true],
+    ["A hand holding a sheet\nRx\nTab Naxdom 500",true],
+    ["Rx\nThe image shows a woman holding Tab Naxdom 500",false],
+    ["Rx\nTab Naxdom 500",true],
+    ["ଡାକ୍ତର\nଟାବଲେଟ Naxdom 500",true],
+  ] as const)("checks OCR evidence for %s", async (text,allowed) => {
+    http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+      .mockResolvedValueOnce(Response.json({status:"completed"}))
+      .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text}]}]})));
+    const doc = await sarvamClient.parseDocument(photo);
+    expect(doc.extracted?.isPrescription).toBe(allowed);
+    if (allowed) {
+      expect(doc.extracted?.prescriptionSummary).not.toMatch(/woman|hand holding/i);
+      expect(JSON.stringify(doc.lines)).not.toMatch(/woman|hand holding/i);
+    }
+    if (!allowed) {
+      expect(doc.lines).toEqual([]);
+      expect(doc.extracted?.prescriptionSummary).toBeUndefined();
+    }
+  });
+  it.each([
+    {isPrescription:true,lines:["A woman smiling at the camera"]},
+    {isPrescription:false,lines:["Rx","Tab Naxdom 500"]},
+    {lines:["A red backpack"]},
+  ])("rejects a fallback without explicit and supported prescription evidence",async parsed=>{
+    http.mockResolvedValueOnce(new Response(null,{status:503})).mockResolvedValueOnce(
+      Response.json({choices:[{message:{content:JSON.stringify(parsed)}}]}));
+    const doc = await sarvamClient.parseDocument(photo);
+    if (parsed.isPrescription === false) expect(doc.extracted?.unclearSubject).toBe(true);
+    else expect(doc.extracted?.notMedicine).toBe(true);
+    expect(doc.lines).toEqual([]);
+  });
+  it("keeps separate pack text and ignores background descriptions", async () => {
+    const lines = ["A person wearing glasses", "Naxdom 500 Tablets", "Naproxen 500 mg", "Domperidone 10 mg"];
+    http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+      brandName:"Naxdom 500", formulation:"Tablet", lines,
+    })}}]}));
+    const doc = await sarvamClient.parseDocument({...photo,scanMode:"pack"});
+    expect(JSON.stringify(doc)).not.toContain("glasses");
+    const scan = evaluateScan({scanId:"pack",revision:1,answers:[],packViews:[doc.extracted!]});
+    expect(scan.product?.productId).toBe("naxdom-500");
+  });
+  it("requests a clearer view when OCR can't separate the instruction from a caption",async () => {
+    http.mockResolvedValueOnce(new Response(null,{status:503})).mockResolvedValueOnce(
+      Response.json({choices:[{message:{content:JSON.stringify({isPrescription:true,
+        lines:["Rx","Tab A","A hand covering 500 mg"]})}}]}));
+    const doc = await sarvamClient.parseDocument(photo);
+    expect(doc.extracted?.unclearSubject).toBe(true);
+    expect(doc.lines).toEqual([]);
+  });
+  it.each(Object.keys(guidance) as LocaleCode[])("requests Bulbul streaming for %s", async locale => {
+    http.mockResolvedValue(new Response(new Uint8Array([1])));
+    await sarvamClient.streamSpeech({locale,speed:"normal",text:"sample"});
+    const [url,init] = http.mock.calls[0]!;
+    expect(url).toContain("/text-to-speech/stream");
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      language_code:(locale === "or" ? "od" : locale) + "-IN", model:"bulbul:v4-flash",speaker:expect.any(String),
+    });
+  });
+  it("biases recognition toward scanned terms and keeps language confidence separate", async () => {
+    http.mockResolvedValue(Response.json({transcript:"Naxdom",language_probability:0.99}));
+    const heard = await sarvamClient.transcribeSpeech({locale:"or",audioBase64:"UklGRg==",keyterms:["Naxdom"]});
+    const form = http.mock.calls[0]![1]!.body as FormData;
+    expect(form.get("model")).toBe("saaras:v4");
+    expect(form.get("mode")).toBe("codemix");
+    expect(form.get("keyterms")).toBe('["Naxdom"]');
+    expect(heard.confidence).toBeUndefined();
+  });
+  it("sends only the prior topic with a follow-up and respects a new topic", async () => {
+    http.mockResolvedValue(Response.json({answers:{topic:{choice:"side_effects",confidence:0.97}}}));
+    expect(await sarvamClient.classifyQuestion("And side effects?",false,"uses")).toBe("side_effects");
+    expect(JSON.parse(String(http.mock.calls[0]![1]!.body)).state).toEqual({
+      utterance:"And side effects?",previousTopic:"uses",
+    });
+  });
+  it.each([["uses",0.95,"uses"],["side_effects",0.4,"clarify"],["refer",0.6,"refer"],["dose",1,"clarify"]] as const)(
+    "limits Prism output to an allowed topic (%s)", async (choice,confidence,expected) => {
+      http.mockResolvedValue(Response.json({answers:{topic:{choice,confidence}}}));
+      expect(await sarvamClient.classifyQuestion("spoken request")).toBe(expected);
+    });
+});

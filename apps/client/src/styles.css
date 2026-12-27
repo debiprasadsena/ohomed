@@ -350,72 +350,6 @@ button {
   }
 }
 
-/* Language Wheel */
-.wheel-wrap {
-  width: 100%;
-  max-width: 320px;
-  height: 168px;
-  margin: 0 auto;
-  overflow-y: auto;
-  scroll-snap-type: y mandatory;
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.45) 22%, #000 42%, #000 58%, rgba(0, 0, 0, 0.45) 78%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.45) 22%, #000 42%, #000 58%, rgba(0, 0, 0, 0.45) 78%, transparent 100%);
-}
-
-.wheel-wrap::-webkit-scrollbar {
-  display: none;
-}
-
-.wheel-wrap--sheet {
-  height: 280px;
-  max-width: 100%;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 14%, #000 34%, #000 66%, rgba(0, 0, 0, 0.35) 86%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.35) 14%, #000 34%, #000 66%, rgba(0, 0, 0, 0.35) 86%, transparent 100%);
-}
-
-.wheel-spacer {
-  height: 56px;
-}
-
-.wheel-spacer--sheet {
-  height: 112px;
-}
-
-.wheel-item {
-  height: 56px;
-  width: 100%;
-  scroll-snap-align: center;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  opacity: 0.55;
-  transition: transform 0.18s ease, opacity 0.18s ease, filter 0.18s ease, font-size 0.18s ease;
-}
-
-.wheel-item--near {
-  font-size: 19px;
-  opacity: 0.62;
-  filter: blur(0.6px);
-}
-
-.wheel-item--far {
-  font-size: 16px;
-  opacity: 0.34;
-  filter: blur(1.6px);
-}
-
-.wheel-item--active {
-  font-size: 28px;
-  font-weight: 800;
-  color: var(--text-primary);
-  opacity: 1;
-  filter: blur(0);
-}
-
 /* Language Pill & Bottom Sheet */
 .lang-pill {
   min-height: 42px;
@@ -1137,15 +1071,6 @@ button {
   justify-content: space-between;
 }
 
-.camera-top-wrap {
-  position: relative;
-  z-index: 4;
-  padding: 22px 22px 28px;
-  display: flex;
-  justify-content: center;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.54) 0%, rgba(0, 0, 0, 0) 100%);
-}
-
 .doc-full-scan-beam {
   position: absolute;
   left: 6%;
@@ -1165,7 +1090,7 @@ button {
 
 .doc-corners {
   position: absolute;
-  inset: 13% 6% 18%;
+  inset: 2% 6%;
   pointer-events: none;
   z-index: 2;
 }
@@ -1183,107 +1108,6 @@ button {
 .doc-corner--tr { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 10px; }
 .doc-corner--bl { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 10px; }
 .doc-corner--br { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 10px; }
-
-.camera-bottom-wrap {
-  position: relative;
-  z-index: 4;
-  padding: 44px 22px 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  background: linear-gradient(0deg,
-      rgba(0, 0, 0, 0.78) 0%,
-      rgba(0, 0, 0, 0.42) 58%,
-      rgba(0, 0, 0, 0) 100%);
-}
-
-.focus-zone {
-  width: 300px;
-  height: 340px;
-  border-radius: 26px;
-  border: 2px solid rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.34);
-  position: relative;
-  overflow: hidden;
-  margin: 0 auto;
-  transition: border-color 0.2s ease;
-}
-
-.focus-zone--doc {
-  width: min(340px, 86vw);
-  height: 420px;
-  border-radius: 20px;
-}
-
-.focus-zone--ready {
-  border-color: #7bc8a4;
-  border-width: 3px;
-}
-
-.scan-beam {
-  position: absolute;
-  left: 6%;
-  width: 88%;
-  height: 3px;
-  border-radius: 2px;
-  background: #ffffff;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
-  animation: scan-sweep 2.5s ease-in-out infinite;
-}
-
-.focus-zone--doc .scan-beam {
-  animation-name: scan-sweep-doc;
-}
-
-@keyframes scan-sweep {
-
-  0%,
-  100% {
-    top: 18px;
-  }
-
-  50% {
-    top: 318px;
-  }
-}
-
-@keyframes scan-sweep-doc {
-
-  0%,
-  100% {
-    top: 18px;
-  }
-
-  50% {
-    top: 398px;
-  }
-}
-
-.camera-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(10px);
-  margin: 0 auto;
-}
-
-.camera-mode-pill {
-  padding: 7px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.78);
-  transition: background 0.18s ease, color 0.18s ease;
-}
-
-.camera-mode-pill--active {
-  background: #ffffff;
-  color: var(--primary);
-}
 
 .home-scan-grid {
   display: grid;

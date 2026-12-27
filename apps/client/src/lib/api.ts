@@ -1,9 +1,11 @@
+import { missingSubject, type ScanTarget } from "@ohomed/contracts";
+import { mediaPlayer } from "./media";
 import type {
   AttachPrescriptionRequest,
   CreateScanRequest,
   LocaleCode,
   PlaybackRequest,
-  PlaybackResponse,
+
   ScanStateResponse,
   SubmitAnswerRequest,
   VoiceAnswerRequest,
@@ -14,11 +16,6 @@ function getApiOrigin(): string {
   const configured = import.meta.env.VITE_API_ORIGIN as string | undefined;
   if (configured?.trim()) return configured.trim();
   return "";
-}
-
-export interface ExtendedPlaybackResponse extends PlaybackResponse {
-  audioBase64?: string;
-  provider?: "sarvam_bulbul" | "browser_fallback";
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
@@ -34,6 +31,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
+    init?.signal?.throwIfAborted();
     throw new Error(`Cannot reach OhoMed API at ${origin}. Make sure "npm run dev:api" is running.`);
   }
 
@@ -67,6 +65,25 @@ function captureSessionToken(scan: ScanStateResponse): ScanStateResponse {
 }
 
 export const apiClient = {
+  async speakMissing(target: ScanTarget, locale: LocaleCode, unclear: boolean) {
+    const reason = missingSubject(target,locale,"",1,unclear).uncertainty!;
+    const text = reason.explanation + " " + reason.nextUsefulAction;
+    try {
+      await mediaPlayer.play(async signal => {
+        try {
+          const result = await requestJson<{audioBase64?:string}>("/api/tts", {
+            method:"POST", signal, body:JSON.stringify({locale,text}),
+          });
+          if (result.audioBase64) {
+            return new Response(Uint8Array.from(atob(result.audioBase64), c => c.charCodeAt(0)),
+              {headers:{"Content-Type":"audio/mpeg"}});
+          }
+        } catch { signal.throwIfAborted(); }
+        const prompt = target === "pack" ? "alignPackHint" : "alignRxHint";
+        return fetch(`/prompts/${locale}-${prompt}.mp3`, {signal});
+      });
+    } catch { /* The same guidance remains visible if audio is blocked. */ }
+  },
   getUiStrings(locale: LocaleCode): Promise<{ locale: LocaleCode; strings: Record<string, string> }> {
     return requestJson<{ locale: LocaleCode; strings: Record<string, string> }>(
       `/api/i18n/${encodeURIComponent(locale)}`
@@ -79,9 +96,11 @@ export const apiClient = {
     });
     return captureSessionToken(res);
   },
-  async createScan(payload: CreateScanRequest): Promise<ScanStateResponse> {
+  async createScan(payload: CreateScanRequest, signal?: AbortSignal): Promise<ScanStateResponse> {
     const res = await requestJson<ScanStateResponse>("/api/scans", {
       method: "POST",
+      signal,
+      headers: sessionHeaders(payload.previous?.scanId),
       body: JSON.stringify(payload),
     });
     return captureSessionToken(res);
@@ -108,33 +127,21 @@ export const apiClient = {
     );
     return captureSessionToken(res);
   },
-  transcribeVoice(scanId: string, payload: VoiceAnswerRequest): Promise<VoiceAnswerResponse> {
+  transcribeVoice(scanId: string, payload: VoiceAnswerRequest, signal?: AbortSignal): Promise<VoiceAnswerResponse> {
     return requestJson<VoiceAnswerResponse>(
       `/api/scans/${encodeURIComponent(scanId)}/voice-answer`,
       {
         method: "POST",
-        headers: sessionHeaders(scanId),
+        signal, headers: sessionHeaders(scanId),
         body: JSON.stringify(payload),
       }
     );
   },
-  requestPlayback(scanId: string, payload: PlaybackRequest): Promise<ExtendedPlaybackResponse> {
-    return requestJson<ExtendedPlaybackResponse>(
-      `/api/results/${encodeURIComponent(scanId)}/playback`,
-      {
-        method: "POST",
-        headers: sessionHeaders(scanId),
-        body: JSON.stringify(payload),
-      }
-    );
-  },
-  speakText(
-    text: string,
-    locale: LocaleCode
-  ): Promise<{ audioBase64?: string; provider: string }> {
-    return requestJson<{ audioBase64?: string; provider: string }>("/api/tts", {
-      method: "POST",
-      body: JSON.stringify({ text, locale }),
+  streamPlayback(payload: PlaybackRequest, signal: AbortSignal) {
+    return fetch(`${getApiOrigin()}/api/results/${encodeURIComponent(payload.scanId)}/playback`, {
+      method: "POST", signal, cache: "no-store",
+      headers: { "Content-Type": "application/json", ...sessionHeaders(payload.scanId) },
+      body: JSON.stringify({ ...payload, stream: true }),
     });
   },
   revokeSession(scanId: string): Promise<{ revoked: boolean }> {

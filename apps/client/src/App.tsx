@@ -1,12 +1,20 @@
+import { languageText } from "./components/LanguagePreview";
+import { Home } from "./components/Home";
+import { SubjectFeedback } from "./components/SubjectFeedback";
+import { ScanProgress, ScanRetry } from "./components/ScanFeedback";
+import { guidanceLabel, scanLabels } from "./components/scanLabels";
+import { MedicineResult } from "./components/MedicineResult";
+import { detectGtin } from "./lib/barcode";
+import { createPortraitCheck, hasGlare, hasWrittenPage, printRegion } from "./lib/quality";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, AudioLines, Camera, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, X } from "lucide-react";
-import { UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
+import { ArrowRight, AudioLines, Camera, Check, FlipHorizontal2, Focus, Sun, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
+import { missingSubject, type ScanTarget, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse, type VoiceTopic } from "@ohomed/contracts";
 import { AnimatedSymbol } from "./components/AnimatedSymbol";
 import { MedicineMagnifierLoader } from "./components/MedicineMagnifierLoader";
 import { LanguagePill } from "./components/LanguagePill";
 import { LanguageWheelPicker } from "./components/LanguageWheelPicker";
-import { apiClient, type ExtendedPlaybackResponse } from "./lib/api";
-import { autoCropDocumentDataUrl, cameraController, isDataUrlBlurry, mediaPlayer, pickImageFile, voiceRecorder } from "./lib/media";
+import { apiClient } from "./lib/api";
+import { autoCropDocumentDataUrl, cameraController, prepareUpload, mediaPlayer, pickImageFile, voiceRecorder } from "./lib/media";
 
 const DEFAULT_STRINGS = {
   loaderText: "Hear your medicine clearly",
@@ -74,6 +82,7 @@ const DEFAULT_STRINGS = {
   sampleRetired: "Retired label (Blocked)",
 };
 
+const SCAN_GUIDANCE_KEY = "ohomed_scan_guidance";
 const SAVED_LOCALE_KEY = "ohomed_locale";
 const UI_CACHE_PREFIX = "ohomed_i18n_v11_";
 const VALID_LOCALES: LocaleCode[] = [
@@ -147,7 +156,6 @@ export function App() {
     readCachedUi(savedOnBoot.current ?? "en")
   );
   const [phase, setPhase] = useState<"loading" | "onboarding" | "home" | "camera" | "scan">("loading");
-  const [samplesOpen, setSamplesOpen] = useState(false);
 
   const [activeScan, setActiveScan] = useState<ScanStateResponse | null>(null);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
@@ -156,23 +164,83 @@ export function App() {
   const [isRecording, setIsRecording] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [visible, setVisible] = useState(!document.hidden);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [captureHint, setCaptureHint] = useState<string | null>(null);
   const [packReady, setPackReady] = useState(false);
   const [cameraTarget, setCameraTarget] = useState<"pack" | "prescription">("pack");
   const [lastScanMode, setLastScanMode] = useState<"pack" | "prescription">("pack");
   const [headerHidden, setHeaderHidden] = useState(false);
 
+  const usesVoiceResult = (scan: ScanStateResponse, mode?: string, photo?: string | null) =>
+    scan.status === "identified" && scan.product && (scan.documentText || (mode === "pack" && photo)) &&
+    scan.personalPrescription?.verificationState !== "simulated_verified";
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const guideBoxRef = useRef<HTMLDivElement | null>(null);
-  const handleCaptureRef = useRef<() => Promise<void>>(async () => {});
+  const handleCaptureRef = useRef<(frame: ReturnType<typeof cameraController.capture>, automaticFrame: Uint8Array) => Promise<void>>(async () => {});
   const voiceStoppingRef = useRef(false);
   const activeLocaleRef = useRef<LocaleCode>(savedOnBoot.current ?? "en");
   const localeTimerRef = useRef<number | null>(null);
-  const playbackCacheRef = useRef<Map<string, ExtendedPlaybackResponse>>(new Map());
-  const ttsCacheRef = useRef<Map<string, string>>(new Map());
+  const [audioError, setAudioError] = useState(false);
+  const scanGeneration = useRef(0);
+  const scanPending = useRef(false);
+  const scanRequest = useRef<AbortController | null>(null);
+  const [scanModePending, setScanModePending] = useState<"pack" | "prescription" | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [scanFailed, setScanFailed] = useState(false);
+  const labels = scanLabels[locale];
+  const [scanVoice,setScanVoice] = useState(() => {
+    try { return localStorage.getItem(SCAN_GUIDANCE_KEY) !== "off"; }
+    catch { return true; }
+  });
+  function toggleScanVoice() {
+    if (scanVoice) mediaPlayer.stop();
+    else mediaPlayer.unlock();
+    setScanVoice(!scanVoice);
+    try { localStorage.setItem(SCAN_GUIDANCE_KEY, scanVoice ? "off" : "on"); }
+    catch { /* Keep the choice for this session if storage is disabled. */ }
+  }
+  const [wrongResult, setWrongResult] = useState<ScanTarget | null>(null);
+  const [wrongCamera, setWrongCamera] = useState(false);
+  const [unclear, setUnclear] = useState(false);
+  const [noDetail, setNoDetail] = useState(false);
+  const showMissing = wrongCamera || noDetail;
+  const rejectedFrame = useRef<Uint8Array | null>(null);
+
+  function clearRejection() {
+    rejectedFrame.current = null;
+    setUnclear(false);
+    setWrongCamera(false);
+    setNoDetail(false);
+    setWrongResult(null);
+  }
+  function requestNewView(target: ScanTarget, reason: "wrong_subject" | "unclear_subject", automaticFrame?: Uint8Array) {
+    setNoDetail(false);
+    setUnclear(reason === "unclear_subject");
+    setCaptureHint(null);
+    setPackReady(false);
+    if (automaticFrame) {
+      rejectedFrame.current = automaticFrame;
+      setWrongCamera(true);
+    } else {
+      setWrongResult(target);
+      setCameraTarget(target);
+      setPhase("scan");
+    }
+  }
+  const lastFrame = useRef<Uint8Array | null>(null);
+  const followUp = activeScan?.question?.id.startsWith("pack-") ? activeScan : undefined;
+  const cameraPrompt = showMissing ? (noDetail || unclear ? "unclear" : "wrong") : cameraTarget === "prescription" ? "alignRxHint"
+    : captureHint === guidance[locale].glare ? "glare"
+    : captureHint === guidance[locale].steady ? "steady"
+    : captureHint === guidance[locale].closer ? "closer"
+    : followUp?.question?.id === "pack-flip" ? "flip"
+    : followUp ? "closer" : "alignPackHint";
+  function playCameraPrompt() {
+    if (showMissing) void apiClient.speakMissing(cameraTarget,locale,noDetail || unclear);
+    else void mediaPlayer.play(`/prompts/${locale}-${cameraPrompt}.mp3`).catch(() => {});
+  }
   const playbackEpochRef = useRef(0);
-  const phaseRef = useRef(phase);
-  phaseRef.current = phase;
 
   const stopAllAudio = () => {
     playbackEpochRef.current += 1;
@@ -180,6 +248,12 @@ export function App() {
     setIsSpeaking(false);
   };
 
+  const askLabel: Record<LocaleCode,string> = {
+    en:"Ask about this medicine",hi:"इस दवा के बारे में पूछें",or:"ଏହି ଔଷଧ ବିଷୟରେ ପଚାରନ୍ତୁ",
+    ml:"ഈ മരുന്നിനെക്കുറിച്ച് ചോദിക്കൂ",kn:"ಈ ಔಷಧದ ಬಗ್ಗೆ ಕೇಳಿ",te:"ఈ మందు గురించి అడగండి",
+    ta:"இந்த மருந்து பற்றிக் கேளுங்கள்",mr:"या औषधाबद्दल विचारा",bn:"এই ওষুধ সম্পর্কে জিজ্ঞাসা করুন",
+    gu:"આ દવા વિશે પૂછો",pa:"ਇਸ ਦਵਾਈ ਬਾਰੇ ਪੁੱਛੋ",
+  };
   const t = (key: keyof typeof DEFAULT_STRINGS) => ui[key] ?? DEFAULT_STRINGS[key];
 
   const getTimeGreetingKey = (): "goodMorning" | "goodAfternoon" | "goodEvening" => {
@@ -190,25 +264,24 @@ export function App() {
   };
 
   const loadLocaleFromServer = async (next: LocaleCode, currentScanId?: string) => {
+    if (currentScanId) {
+      void apiClient.getScan(currentScanId, next).then(localized => {
+        if (activeLocaleRef.current !== next) return;
+        setActiveScan(current => current?.scanId === currentScanId && current.revision === localized.revision ? localized : current);
+      }).catch(() => { /* Keep the last available result when offline. */ });
+    }
     try {
       const res = await apiClient.getUiStrings(next);
       const merged = writeCachedUi(next, res.strings);
-      if (activeLocaleRef.current === next) {
-        setUi(merged);
-      }
-      if (currentScanId && activeLocaleRef.current === next) {
-        const localizedScan = await apiClient.getScan(currentScanId, next);
-        if (activeLocaleRef.current === next) {
-          setActiveScan(localizedScan);
-        }
-      }
-    } catch {
-      // Keep cached/current strings if offline
-    }
+      if (activeLocaleRef.current === next) setUi(merged);
+    } catch { /* Keep bundled translations. */ }
   };
 
   const setLocale = (next: LocaleCode) => {
     stopAllAudio();
+    voiceRecorder.cancel();
+    setIsRecording(false);
+    setVoiceTranscript(null);
     activeLocaleRef.current = next;
     setLocaleState(next);
     setUi(readCachedUi(next));
@@ -268,10 +341,12 @@ export function App() {
 
   useEffect(() => {
     const onVis = () => {
+      setVisible(!document.hidden);
       if (document.visibilityState === "hidden") {
-        mediaPlayer.stop();
+        stopAllAudio();
+        voiceRecorder.cancel();
+        setIsRecording(false);
         cameraController.stop();
-        setIsSpeaking(false);
       }
     };
     document.addEventListener("visibilitychange", onVis);
@@ -285,43 +360,21 @@ export function App() {
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== "camera") return;
-    const text = cameraTarget === "prescription" ? t("alignRxHint") : t("alignPackHint");
-    const cacheKey = `${locale}::${text}`;
-    const epoch = playbackEpochRef.current;
-    let cancelled = false;
-    const playPrompt = async () => {
-      const cached = ttsCacheRef.current.get(cacheKey);
-      if (cached) {
-        if (!cancelled && epoch === playbackEpochRef.current && phaseRef.current === "camera") {
-          mediaPlayer.playBase64(cached, "normal");
-        }
-        return;
-      }
-      try {
-        const res = await apiClient.speakText(text, locale);
-        if (cancelled || epoch !== playbackEpochRef.current || phaseRef.current !== "camera") return;
-        if (res.audioBase64) {
-          ttsCacheRef.current.set(cacheKey, res.audioBase64);
-          mediaPlayer.playBase64(res.audioBase64, "normal");
-        } else {
-          mediaPlayer.speakFallback(text, locale, "normal");
-        }
-      } catch {
-        if (!cancelled && epoch === playbackEpochRef.current && phaseRef.current === "camera") {
-          mediaPlayer.speakFallback(text, locale, "normal");
-        }
-      }
-    };
-    void playPrompt();
-    return () => {
-      cancelled = true;
-      mediaPlayer.stop();
-    };
-  }, [phase, cameraTarget, locale]);
+    if (phase !== "home" || !scanVoice) return;
+    for (const id of ["alignPackHint", "alignRxHint", "glare", "steady", "closer", "flip"]) {
+      void fetch(`/prompts/${locale}-${id}.mp3`, {cache:"force-cache"}).catch(() => {});
+    }
+  }, [phase,locale,scanVoice]);
 
   useEffect(() => {
-    if (phase !== "camera") {
+    if (!scanVoice || phase !== "camera" || busy || !visible || picking || scanFailed || cameraError) return;
+    playCameraPrompt();
+    return () => mediaPlayer.stop();
+  }, [scanVoice, phase, cameraPrompt, locale, busy, visible, picking, scanFailed, cameraError, followUp?.revision]);
+
+  useEffect(() => {
+    setCaptureHint(null);
+    if (phase !== "camera" || !visible) {
       cameraController.stop();
       setPackReady(false);
       return;
@@ -330,15 +383,20 @@ export function App() {
     setPackReady(false);
     if (!videoRef.current) return;
     let cancelled = false;
-    cameraController.start(videoRef.current).catch((err) => {
-      if (cancelled) return;
-      setCameraError(
-        err instanceof Error
-          ? err.message
-          : "Camera permission declined or unavailable. Use upload instead."
-      );
+    cameraController.start(videoRef.current).catch(() => {
+      if (!cancelled) setCameraError("unavailable");
     });
 
+    return () => {
+      cancelled = true;
+      cameraController.stop();
+    };
+  }, [phase, visible]);
+
+  useEffect(() => {
+    if (phase !== "camera" || !visible || picking || scanFailed || busy || cameraError) return;
+    let cancelled = false;
+    setPackReady(false);
     // Auto-capture when a medicine pack with clear printed detail is held steady in frame
     const probe = document.createElement("canvas");
     probe.width = 120;
@@ -346,44 +404,94 @@ export function App() {
     const ctx = probe.getContext("2d", { willReadFrequently: true });
     let prevLuma: Uint8Array | null = null;
     let steadyCount = 0;
+    let emptyCount = 0;
     let warmup = 0;
+    let capturing = false;
+    let checkPortrait = createPortraitCheck();
+    let detecting = false;
+    let portrait = false;
+    let glareCount = 0;
+    let clearFrames = 0;
+    const readyAfter = Date.now() + (followUp ? 3000 : 0);
+    if (!followUp) lastFrame.current = null;
+    let best: ReturnType<typeof cameraController.capture> = null;
 
     const timer = window.setInterval(() => {
-      if (cancelled || !ctx || !videoRef.current) return;
+      if (cancelled || capturing || scanPending.current || !ctx || !videoRef.current) return;
       const v = videoRef.current;
       if (!v.videoWidth || !v.videoHeight || v.readyState < 2) return;
       warmup += 1;
-      if (warmup < 2) return;
+      if (warmup < 2 || Date.now() < readyAfter) return;
 
-      const cropW = Math.floor(v.videoWidth * 0.56);
-      const cropH = Math.floor(v.videoHeight * 0.48);
-      const sx = Math.floor((v.videoWidth - cropW) / 2);
-      const sy = Math.floor((v.videoHeight - cropH) / 2);
-      ctx.drawImage(v, sx, sy, cropW, cropH, 0, 0, probe.width, probe.height);
+      // Check glare and motion in the same area we actually send for OCR.
+      const {sx,sy,sw,sh} = cameraController.region(v,cameraTarget === "pack" ? guideBoxRef.current : null);
+      ctx.drawImage(v, sx, sy, sw, sh, 0, 0, probe.width, probe.height);
 
+      if (checkPortrait && !detecting) {
+        detecting = true;
+        void checkPortrait(probe).then(found => {
+          if (cancelled || scanPending.current) return;
+          portrait = found;
+        }).catch(() => {
+          checkPortrait = undefined;
+          portrait = false;
+        }).finally(() => { detecting = false; });
+      }
       const pixels = ctx.getImageData(0, 0, probe.width, probe.height).data;
       const total = probe.width * probe.height;
-      const luma = new Uint8Array(total);
-      let skinPixels = 0;
-      for (let i = 0; i < total; i++) {
-        const p = i * 4;
-        const r = pixels[p]!;
-        const g = pixels[p + 1]!;
-        const b = pixels[p + 2]!;
-        luma[i] = (r * 3 + g * 6 + b) / 10;
-        if (
-          r > 95 &&
-          g > 40 &&
-          b > 20 &&
-          r > g &&
-          r > b &&
-          Math.abs(r - g) > 15 &&
-          Math.max(r, g, b) - Math.min(r, g, b) > 15
-        ) {
-          skinPixels += 1;
+      const luminance = (rgba: Uint8ClampedArray) => {
+        const luma = new Uint8Array(total);
+        for (let i = 0; i < total; i++) {
+          const p = i * 4;
+          const r = rgba[p]!;
+          const g = rgba[p + 1]!;
+          const b = rgba[p + 2]!;
+          luma[i] = (r * 3 + g * 6 + b) / 10;
         }
+        return luma;
+      };
+      // Hints can resize the guide. Compare retries in fixed sensor coordinates
+      // so a layout change cannot trigger another upload of the same scene.
+      const reference = () => {
+        ctx.drawImage(v, 0, 0, probe.width, probe.height);
+        return luminance(ctx.getImageData(0, 0, probe.width, probe.height).data);
+      };
+      const luma = luminance(pixels);
+      const region = printRegion(luma, probe.width, prevLuma);
+      if (rejectedFrame.current) {
+        const current = reference();
+        let delta = 0;
+        for (let i = 0; i < total; i++) delta += Math.abs(current[i]! - rejectedFrame.current[i]!);
+        if (delta / total < 18) {
+          const change = printRegion(current,probe.width,rejectedFrame.current);
+          if (!change.changed) return;
+        }
+        rejectedFrame.current = null;
+        setWrongCamera(false);
+        prevLuma = null;
+        steadyCount = 0;
+        best = null;
       }
-      const skinRatio = skinPixels / total;
+      if (cameraTarget === "pack" && !region.printed && hasGlare(pixels, probe.width)) {
+        setNoDetail(false);
+        glareCount++;
+        clearFrames = 0;
+        if (glareCount === 2) setCaptureHint(guidance[locale].glare);
+        best = null;
+        steadyCount = 0;
+        setPackReady(false);
+        return;
+      }
+      glareCount = 0;
+      if (++clearFrames === 3) setCaptureHint(hint => hint === guidance[locale].glare ? null : hint);
+      // Do not spend a retry on the unchanged side while the user listens.
+      if (lastFrame.current && followUp) {
+        const current = reference();
+        let delta = 0;
+        for (let i = 0; i < total; i++) delta += Math.abs(current[i]! - lastFrame.current[i]!);
+        if (delta / total < 12 && !printRegion(current, probe.width, lastFrame.current).changed) return;
+        lastFrame.current = null;
+      }
 
       // Edge/detail score across rows & cols
       let edgeSum = 0;
@@ -407,16 +515,39 @@ export function App() {
       }
       prevLuma = luma;
 
-      const hasDetail = avgEdge > 14 && (cameraTarget !== "pack" || skinRatio < 0.32);
-      const isSteady = avgDiff < 12;
+      const documentMode = cameraTarget === "prescription";
+      const hasDetail = documentMode ? hasWrittenPage(pixels, probe.width, portrait)
+        : region.printed || (!portrait && warmup >= 4 && avgEdge > 6);
+      const isSteady = documentMode ? avgDiff < 12 : avgDiff < 16 || region.stable;
+      // Lack of detail is a framing hint only. A manual capture still goes
+      // through the normal evidence checks, even on a low-contrast pack.
+      emptyCount = !hasDetail && isSteady ? emptyCount + 1 : 0;
+      if (!followUp && emptyCount === (portrait ? 5 : 12)) setNoDetail(true);
+      if (hasDetail || !isSteady) setNoDetail(false);
+      if (cameraTarget === "pack" && clearFrames >= 3 && warmup >= 8) {
+        if (!isSteady) setCaptureHint(guidance[locale].steady);
+        else if (!hasDetail) setCaptureHint(followUp ? null : guidance[locale].closer);
+      }
       if (hasDetail && isSteady) {
+        if (cameraTarget === "pack" && clearFrames >= 3) setCaptureHint(guidance[locale].steady);
         steadyCount += 1;
         setPackReady(true);
-        if (steadyCount >= 2) {
-          window.clearInterval(timer);
-          void handleCaptureRef.current();
+        if (cameraTarget === "pack") {
+          const candidate = cameraController.capture(v, guideBoxRef.current, followUp ? 1440 : 1080);
+          if (candidate && (!best || candidate.sharpness > best.sharpness)) best = candidate;
+        }
+        if (steadyCount >= (documentMode ? 3 : 2)) {
+          // A blurry frame should not permanently disable automatic capture.
+          capturing = true;
+          steadyCount = 0;
+          const frame = best;
+          const captured = reference();
+          if (frame && !frame.isBlurry) lastFrame.current = captured;
+          best = null;
+          void handleCaptureRef.current(frame, captured).finally(() => { capturing = false; });
         }
       } else {
+        best = null;
         steadyCount = 0;
         setPackReady(false);
       }
@@ -425,117 +556,182 @@ export function App() {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      cameraController.stop();
     };
-  }, [phase]);
+  }, [phase, cameraTarget, locale, followUp?.revision, visible, picking, scanFailed, busy, cameraError]);
 
   const startScan = async (params: {
     source: "camera" | "upload" | "sample";
+    automaticFrame?: Uint8Array;
     scanMode?: "pack" | "prescription";
     sampleId?: string;
     imageUri?: string;
     imageDataUrl?: string;
   }) => {
+    if (scanPending.current) return;
+    scanPending.current = true;
+    const request = new AbortController();
+    scanRequest.current = request;
+    setScanFailed(false);
+    if (params.source !== "sample") setScanModePending(params.scanMode ?? cameraTarget);
+    const generation = ++scanGeneration.current;
+    setVoiceTranscript(null);
+    stopAllAudio();
     mediaPlayer.unlock();
     setBusy(true);
+    setPreviewImageUri(params.imageUri ?? null);
+    setAudioError(false);
     setError(null);
-    setCameraError(null);
-    setSamplesOpen(false);
-    cameraController.stop();
+    setCaptureHint(null);
+    if (phase !== "camera") cameraController.stop();
     try {
       const scanMode = params.source === "sample" ? undefined : (params.scanMode ?? cameraTarget);
+      const gtin = scanMode === "pack" && params.imageDataUrl
+        ? await Promise.race([detectGtin(params.imageDataUrl),
+            new Promise<undefined>(resolve => setTimeout(resolve, 120))]) : undefined;
+      if (generation !== scanGeneration.current) return;
       const scan = await apiClient.createScan({
+        gtin,
         source: params.source,
+        previous: scanMode === "pack" && followUp
+          ? {scanId: followUp.scanId, revision: followUp.revision} : undefined,
         scanMode,
         sampleId: params.sampleId,
         imageDataUrl: params.imageDataUrl,
         consentAccepted: true,
         locale,
-      });
+      }, request.signal);
+      if (generation !== scanGeneration.current) return;
+      if (scan.uncertainty?.reasonCode === "wrong_subject" || scan.uncertainty?.reasonCode === "unclear_subject") {
+        setPreviewImageUri(previewImageUri);
+        lastFrame.current = null;
+        requestNewView(scanMode ?? "pack", scan.uncertainty.reasonCode, params.automaticFrame);
+        return;
+      }
+      clearRejection();
       setLastScanMode(
         scanMode ?? (params.sampleId === "sample_handwritten_rx" ? "prescription" : "pack")
       );
-      setPreviewImageUri(params.imageUri ?? null);
       setActiveScan(scan);
+      if (scan.question?.id.startsWith("pack-") && params.source === "camera") {
+        setCaptureHint(null);
+        setPhase("camera");
+        return;
+      }
       setPhase("scan");
-      void playScanAudio(scan);
+      const retryGuidance = scan.question?.id.startsWith("pack-") || scan.status === "unresolved";
+      if ((!retryGuidance || scanVoice) && !usesVoiceResult(scan, scanMode, params.imageUri)) void playScanAudio(scan);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not start scan.";
-      if (phase === "camera") setCameraError(msg);
+      if (generation !== scanGeneration.current) return;
+      setPreviewImageUri(previewImageUri);
+      const msg = params.source === "sample" && err instanceof Error ? err.message : labels.failed;
+      if (phase === "camera") { setScanFailed(true); setCaptureHint(msg); }
       else setError(msg);
     } finally {
-      setBusy(false);
+      if (scanRequest.current === request) {
+        scanRequest.current = null;
+        scanPending.current = false;
+        setScanModePending(null);
+        setBusy(false);
+      }
     }
   };
 
-  const submitPrescriptionDataUrl = async (dataUrl: string) => {
+  const submitPrescriptionDataUrl = async (dataUrl: string, automaticFrame?: Uint8Array) => {
     if (!activeScan) return;
+    stopAllAudio();
     setBusy(true);
     setError(null);
     setCameraError(null);
-    cameraController.stop();
     try {
       const updated = await apiClient.attachPrescription(activeScan.scanId, {
         revision: activeScan.revision,
         prescriptionDataUrl: dataUrl,
       });
+      if (updated.uncertainty?.reasonCode === "wrong_subject" || updated.uncertainty?.reasonCode === "unclear_subject") {
+        requestNewView("prescription", updated.uncertainty.reasonCode, automaticFrame);
+        return;
+      }
+      clearRejection();
       setCameraTarget("pack");
       setActiveScan(updated);
       setPhase("scan");
-      void playScanAudio(updated);
+      if (!updated.documentText) void playScanAudio(updated);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not read prescription.";
-      if (phase === "camera") setCameraError(msg);
+      if (phase === "camera") { setScanFailed(true); setCaptureHint(msg); }
       else setError(msg);
     } finally {
       setBusy(false);
     }
   };
 
-  const handleUpload = async () => {
-    const picked = await pickImageFile(cameraTarget === "prescription" || phase === "home");
-    if (!picked) return;
-    if (await isDataUrlBlurry(picked.dataUrl)) {
-      const msg = "Photo is too blurry. Please upload a clearer photo.";
-      if (phase === "camera") setCameraError(msg);
+  const handleUpload = async (target: ScanTarget = cameraTarget) => {
+    if (picking || busy) return;
+    const generation = scanGeneration.current;
+    setPicking(true);
+    try {
+      await prepareSelection(generation,target);
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const prepareSelection = async (generation: number, target: ScanTarget) => {
+    const picked = await pickImageFile(target === "prescription");
+    if (!picked || generation !== scanGeneration.current) return;
+    if (picked.tooLarge) {
+      const message = "Please upload a PDF smaller than 3 MB. All pages must be included.";
+      if (phase === "camera") { setScanFailed(true); setCaptureHint(message); }
+      else setError(message);
+      return;
+    }
+    const prepared = await prepareUpload(picked.dataUrl, target === "pack");
+    if (generation !== scanGeneration.current) return;
+    if (!prepared) {
+      const msg = labels.clearer;
+      if (phase === "camera") { setScanFailed(true); setCaptureHint(msg); }
       else setError(msg);
       return;
     }
     const finalDataUrl =
-      cameraTarget === "prescription"
-        ? await autoCropDocumentDataUrl(picked.dataUrl)
-        : picked.dataUrl;
-    if (cameraTarget === "prescription" && activeScan) {
+      target === "prescription"
+        ? await autoCropDocumentDataUrl(prepared)
+        : prepared;
+    if (generation !== scanGeneration.current) return;
+    if (target === "prescription" && activeScan?.status === "needs_prescription") {
       await submitPrescriptionDataUrl(finalDataUrl);
       return;
     }
     await startScan({
       source: "upload",
-      scanMode: cameraTarget,
+      scanMode: picked.fileName.toLowerCase().endsWith(".pdf") || prepared.startsWith("data:application/pdf") ? "prescription" : target,
       imageUri: picked.previewUrl,
       imageDataUrl: finalDataUrl,
     });
   };
 
-  const handleCapture = async () => {
+  const handleCapture = async (best?: ReturnType<typeof cameraController.capture>, automaticFrame?: Uint8Array) => {
     if (!videoRef.current) return;
     const isDoc = cameraTarget === "prescription";
-    const maxDim = isDoc ? 1440 : 860;
-    const frame = cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
+    const maxDim = isDoc || followUp ? 1440 : 1080;
+    const frame = best ?? cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
     if (!frame) {
-      setCameraError("Hold steady or upload a photo instead.");
+      setCaptureHint(guidance[locale].steady);
       return;
     }
     if (frame.isBlurry) {
-      setCameraError("Photo is too blurry. Hold steady in good light and try again.");
+      if (!automaticFrame) requestNewView(cameraTarget, "unclear_subject");
+      setCaptureHint(guidance[locale].steady);
       return;
     }
-    if (cameraTarget === "prescription" && activeScan) {
-      await submitPrescriptionDataUrl(frame.dataUrl);
+    setCaptureHint(null);
+    if (cameraTarget === "prescription" && activeScan?.status === "needs_prescription") {
+      await submitPrescriptionDataUrl(frame.dataUrl, automaticFrame);
       return;
     }
     await startScan({
       source: "camera",
+      automaticFrame,
       scanMode: cameraTarget,
       imageUri: frame.previewUrl,
       imageDataUrl: frame.dataUrl,
@@ -545,57 +741,46 @@ export function App() {
 
   const playScanAudio = async (
     scan: ScanStateResponse,
-    speed: "normal" | "slower" = "normal"
+    speed: "normal" | "slower" = "normal",
+    requested?: VoiceTopic | "document"
   ) => {
+    stopAllAudio();
     const epoch = playbackEpochRef.current;
-    const section =
+    const section = requested ?? (
       scan.status === "unresolved" ||
       scan.status === "needs_clarification" ||
       scan.status === "needs_prescription"
         ? "help"
         : scan.personalPrescription?.verificationState === "simulated_verified"
           ? "personal_prescription"
-          : "product";
+          : "product");
+    setAudioError(false);
+    const prompt = scan.question?.id;
+    const current = () => epoch === playbackEpochRef.current && activeLocaleRef.current === locale;
     try {
-      const cacheKey = `${scan.scanId}::${scan.revision}::${locale}::${speed}::${section}`;
-      let res = playbackCacheRef.current.get(cacheKey);
-      if (!res) {
-        res = await apiClient.requestPlayback(scan.scanId, {
-          scanId: scan.scanId,
-          locale,
-          speed,
-          section,
-          confirmedPrivatePlayback: section === "personal_prescription",
-        });
-        if (res.allowed && res.textToSpeak) {
-          playbackCacheRef.current.set(cacheKey, res);
-        }
-      }
-      if (epoch !== playbackEpochRef.current || phaseRef.current !== "scan") {
-        return;
-      }
-      if (!res.allowed || !res.textToSpeak) {
-        return;
-      }
-      setIsSpeaking(true);
-      if (res.audioBase64) {
-        mediaPlayer.playBase64(res.audioBase64, speed, () => setIsSpeaking(false));
-      } else {
-        mediaPlayer.speakFallback(res.textToSpeak, res.locale, speed, () => setIsSpeaking(false));
-      }
+      if (document.hidden || !current()) return;
+      await mediaPlayer.play(prompt?.startsWith("pack-")
+        ? `/prompts/${locale}-${prompt === "pack-flip" ? "flip" : "closer"}.mp3`
+        : signal => apiClient.streamPlayback({
+          scanId: scan.scanId, revision: scan.revision, locale, speed, section,
+          confirmedPrivatePlayback: section === "personal_prescription" || section === "document",
+        }, signal), () => { if (current()) setIsSpeaking(true); });
     } catch {
-      setIsSpeaking(false);
+      if (current()) setAudioError(true);
+    } finally {
+      if (current()) setIsSpeaking(false);
     }
   };
 
   const submitAnswer = async (answerValue: string, cantTell = false) => {
     if (!activeScan?.question) return;
-    mediaPlayer.unlock();
     if (answerValue === "rescan_back") {
       stopAllAudio();
       setPhase("camera");
       return;
     }
+    stopAllAudio();
+    mediaPlayer.unlock();
     setBusy(true);
     setError(null);
     try {
@@ -618,12 +803,19 @@ export function App() {
     if (!activeScan) return;
     const picked = await pickImageFile(true);
     if (!picked) return;
+    if (picked.tooLarge) {
+      const message = "Please upload a PDF smaller than 3 MB. All pages must be included.";
+      if (phase === "camera") setCaptureHint(message);
+      else setError(message);
+      return;
+    }
     const cropped = await autoCropDocumentDataUrl(picked.dataUrl);
     await submitPrescriptionDataUrl(cropped);
   };
 
   const handleDeclinePrescription = async () => {
     if (!activeScan) return;
+    stopAllAudio();
     mediaPlayer.unlock();
     setBusy(true);
     setError(null);
@@ -646,6 +838,8 @@ export function App() {
     if (!activeScan.question && activeScan.status !== "needs_prescription") return;
     voiceStoppingRef.current = true;
     setIsRecording(false);
+    stopAllAudio();
+    const epoch = playbackEpochRef.current;
     setBusy(true);
     try {
       const audioBase64 = await voiceRecorder.stop();
@@ -656,6 +850,7 @@ export function App() {
         locale,
         audioBase64,
       });
+      if (epoch !== playbackEpochRef.current || document.hidden) return;
       setVoiceTranscript(stt.transcript);
       if (stt.transcript.trim()) {
         let targetScan = activeScan;
@@ -696,13 +891,14 @@ export function App() {
     setError(null);
     if (!isRecording) {
       try {
-        mediaPlayer.stop();
-        setIsSpeaking(false);
+        stopAllAudio();
         setVoiceTranscript(null);
+        const epoch = playbackEpochRef.current;
         voiceStoppingRef.current = false;
         await voiceRecorder.start(() => {
           void finishVoiceRecording();
         });
+        if (epoch !== playbackEpochRef.current || document.hidden) { voiceRecorder.cancel(); return; }
         setIsRecording(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Microphone unavailable.");
@@ -714,31 +910,40 @@ export function App() {
   };
 
   const toggleSpeak = async (speed: "normal" | "slower" = "normal") => {
-    if (!activeScan) return;
+    if (!activeScan || isRecording) return;
     if (isSpeaking && speed === "normal") {
       stopAllAudio();
       return;
     }
     setError(null);
-    await playScanAudio(activeScan, speed);
+    mediaPlayer.unlock();
+    await playScanAudio(activeScan, speed, activeScan.documentText ? "document" : undefined);
   };
 
-  const restartToHome = async () => {
+  const restartToHome = () => restartScan("home");
+  const restartScan = (destination: "home" | "camera") => {
+    clearRejection();
+    scanGeneration.current++;
+    scanRequest.current?.abort();
+    scanRequest.current = null;
+    scanPending.current = false;
+    setBusy(false);
+    setScanModePending(null);
+    setScanFailed(false);
+    setPicking(false);
+    voiceRecorder.cancel();
+    setIsRecording(false);
     stopAllAudio();
     cameraController.stop();
-    if (activeScan?.scanId) {
-      try {
-        await apiClient.revokeSession(activeScan.scanId);
-      } catch {
-        // ignore cleanup network errors
-      }
-    }
+    if (activeScan?.scanId) void apiClient.revokeSession(activeScan.scanId).catch(() => {});
+    setCameraError(null);
+    setCaptureHint(null);
     setActiveScan(null);
     setPreviewImageUri(null);
-    playbackCacheRef.current.clear();
+    setAudioError(false);
     setCameraTarget("pack");
     setError(null);
-    setPhase("home");
+    setPhase(destination);
   };
 
   const sampleOptions = [
@@ -750,7 +955,9 @@ export function App() {
 
   const loaderMode = phase === "camera" ? cameraTarget : lastScanMode;
 
-  const busyLoaderOverlay = busy ? (
+  const busyLoaderOverlay = busy && scanModePending ? (
+    <ScanProgress mode={scanModePending} photo={previewImageUri ?? ""} locale={locale} close={restartToHome}/>
+  ) : busy ? (
     <div className="busy-loader-overlay" role="status" aria-live="polite">
       <MedicineMagnifierLoader mode={loaderMode} />
       <div className="captured-pill">
@@ -784,152 +991,128 @@ export function App() {
   }
 
   if (phase === "onboarding") {
-    return (
-      <div className="sage-mesh">
-        <div className="page-shell">
-          <div style={{ display: "flex", justifyContent: "center" }}>
-            <AnimatedSymbol mode="header" />
-          </div>
-
-          <div className="center-col" style={{ gap: 24 }}>
-            <h1 className="headline" style={{ fontSize: 30 }}>
-              {t("chooseLanguageTitle")}
-            </h1>
-            <LanguageWheelPicker value={locale} onChange={setLocale} />
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
-            <button type="button" className="btn-primary" onClick={completeOnboarding}>
-              <span>{t("continueBtn")}</span>
-              <ArrowRight size={19} strokeWidth={2.2} />
-            </button>
-            <span className="footer-note">{t("scrollHint")}</span>
-          </div>
+    const [heading,action,hint] = languageText[locale];
+    return <main className="sage-mesh lp-start" lang={locale}>
+      <div className="page-shell">
+        <div className="lp-brand"><AnimatedSymbol mode="inline"/><span className="wordmark">OhoMed</span></div>
+        <div>
+          <h1>{heading}</h1>
+          <LanguageWheelPicker value={locale} onChange={setLocale}/>
+          <p>{hint}</p>
         </div>
+        <button type="button" className="btn-primary" onClick={completeOnboarding}>
+          {action}<ArrowRight size={19} strokeWidth={2.2}/>
+        </button>
       </div>
-    );
+    </main>;
+  }
+
+  if (phase === "scan" && wrongResult) {
+    return <SubjectFeedback autoSpeak={scanVoice} unclear={unclear} target={wrongResult} locale={locale} close={restartToHome} retry={() => {
+      clearRejection();
+      setCameraError(null);
+      setScanFailed(false);
+      setPhase("camera");
+    }}/>;
   }
 
   if (phase === "camera") {
+    const rejection = missingSubject(cameraTarget,locale,"",1,noDetail || unclear).uncertainty!;
+    const instruction = cameraPrompt === "wrong" || cameraPrompt === "unclear" ? rejection.explanation + " " + rejection.nextUsefulAction :
+      cameraPrompt === "alignRxHint" || cameraPrompt === "alignPackHint"
+      ? t(cameraPrompt) : guidance[locale][cameraPrompt];
+    const hint = cameraError ? labels.camera : showMissing ? instruction : captureHint ?? instruction;
+    const HintIcon = cameraPrompt === "glare" ? Sun : cameraPrompt === "flip" ? FlipHorizontal2 : Focus;
     return (
-      <div className="camera-root">
-        {!cameraError ? <video ref={videoRef} playsInline muted className="camera-video" /> : null}
-        {cameraTarget === "prescription" && !cameraError ? (
-          <>
-            <div className="doc-full-scan-beam" aria-hidden="true" />
-            <div className="doc-corners" aria-hidden="true">
-              <span className="doc-corner doc-corner--tl" />
-              <span className="doc-corner doc-corner--tr" />
-              <span className="doc-corner doc-corner--bl" />
-              <span className="doc-corner doc-corner--br" />
-            </div>
-          </>
-        ) : null}
+      <div className="camera-root" lang={locale}>
+        <video hidden={!!cameraError} ref={videoRef} playsInline muted className="camera-video" />
         <div className="camera-overlay">
           <div className="camera-top-wrap">
-            {!activeScan ? (
-              <div className="camera-mode-switch" role="tablist" aria-label="Scanner mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={cameraTarget === "pack"}
-                  className={`camera-mode-pill ${cameraTarget === "pack" ? "camera-mode-pill--active" : ""}`}
-                  onClick={() => {
-                    mediaPlayer.unlock();
-                    setCameraTarget("pack");
-                  }}
-                >
-                  {t("medicineCardLabel")}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={cameraTarget === "prescription"}
-                  className={`camera-mode-pill ${cameraTarget === "prescription" ? "camera-mode-pill--active" : ""}`}
-                  onClick={() => {
-                    mediaPlayer.unlock();
-                    setCameraTarget("prescription");
-                  }}
-                >
-                  {t("uploadPrescription")}
-                </button>
+            <button className="camera-icon" onClick={restartToHome} aria-label={t("closeBtn")}><X/></button>
+            {followUp ? <div className="camera-history">
+              {previewImageUri && <img src={previewImageUri} alt=""/>}
+              <span>{labels.more}</span>
+              <b>{followUp.revision+1}/3</b>
+            </div> : !activeScan ? (
+              <div className="camera-mode-switch" role="group" aria-label={t("scanMedicine")}>
+                {(["pack", "prescription"] as const).map(target =>
+                  <button key={target} aria-pressed={cameraTarget === target} disabled={busy || picking}
+                    className="camera-mode-pill" onClick={() => {
+                      mediaPlayer.unlock();
+                      setCaptureHint(null);
+                      setScanFailed(false);
+                      clearRejection();
+                      setCameraTarget(target);
+                    }}>{t(target === "pack" ? "medicineCardLabel" : "uploadPrescription")}</button>)}
               </div>
             ) : null}
           </div>
-
-          <div className="center-col" style={{ flex: 1, justifyContent: "center" }}>
-            {cameraTarget === "pack" ? (
-              <div
-                ref={guideBoxRef}
-                className={`focus-zone ${packReady || busy ? "focus-zone--ready" : ""}`}
-              >
-                {!cameraError ? <div className="scan-beam" /> : null}
+          <div className="camera-stage">
+            {cameraTarget === "prescription" && !cameraError ? (
+              <>
+                <div className="doc-full-scan-beam" aria-hidden="true" />
+                <div className="doc-corners" aria-hidden="true">
+                  <span className="doc-corner doc-corner--tl" />
+                  <span className="doc-corner doc-corner--tr" />
+                  <span className="doc-corner doc-corner--bl" />
+                  <span className="doc-corner doc-corner--br" />
+                </div>
+              </>
+            ) : null}
+            {cameraTarget === "pack" && !cameraError && (
+              <div ref={guideBoxRef} className="focus-zone" data-ready={packReady} data-glare={cameraPrompt === "glare"}>
+                <span/><span/><span/><span/>
               </div>
-            ) : null}
-          </div>
-
-          <div className="camera-bottom-wrap">
-            {cameraError ? (
-              <p style={{ color: "#ffffff", fontSize: 15, fontWeight: 600, textAlign: "center" }}>
-                {cameraError}
-              </p>
-            ) : null}
-
-            <div className="bottom-bar bottom-bar--trio">
-            <button
-              type="button"
-              className="btn-circle"
-              onClick={restartToHome}
-              aria-label="Cancel"
-            >
-              <X size={20} strokeWidth={2.2} />
-            </button>
-
-            {!cameraError ? (
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={handleCapture}
-              >
-                <Camera size={19} strokeWidth={2.2} />
-                <span>{busy ? t("packSteadyHint") : t("capturePack")}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={busy}
-                onClick={handleUpload}
-              >
-                {cameraTarget === "prescription" ? (
-                  <FileText size={19} strokeWidth={2.2} />
-                ) : (
-                  <ImageIcon size={19} strokeWidth={2.2} />
-                )}
-                <span>{t("uploadPhoto")}</span>
-              </button>
             )}
-
-            <button
-              type="button"
-              className="btn-circle"
-              disabled={busy}
-              onClick={handleUpload}
-              aria-label={t("uploadPhoto")}
-            >
-              {cameraTarget === "prescription" ? (
-                <FileText size={20} strokeWidth={2.2} />
-              ) : (
-                <ImageIcon size={20} strokeWidth={2.2} />
-              )}
-            </button>
+            {cameraError && <Camera size={52}/>}
           </div>
+          <div className="camera-bottom-wrap">
+            {!cameraError && !scanFailed && !showMissing && <div className="camera-auto" data-ready={packReady}>
+              {packReady ? <Check size={16}/> : <i/>}{labels.auto}
+            </div>}
+            <div className="camera-hint" data-missing={showMissing} role="status">
+              {!cameraError && <HintIcon size={21}/>}
+              <span>{hint}</span>
+            </div>
+            <div className="camera-actions">
+              {!cameraError && !scanFailed && <button className="camera-icon camera-voice" role="switch"
+                aria-label={guidanceLabel[locale]} aria-checked={scanVoice}
+                disabled={busy || picking} onClick={toggleScanVoice}>
+                {scanVoice ? <Volume2 aria-hidden="true"/> : <VolumeX aria-hidden="true"/>}
+              </button>}
+              {!cameraError && <button className="camera-capture" disabled={busy || picking}
+                onClick={() => void handleCapture()} aria-label={t("capturePack")}><Camera size={26}/></button>}
+              <button disabled={busy || picking} onClick={() => handleUpload()} aria-label={t("uploadPhoto")}
+                className={cameraError ? "btn-primary" : "camera-icon"}>
+                {cameraTarget === "prescription" ? <FileText/> : <ImageIcon/>}
+                {cameraError && t("uploadPhoto")}
+              </button>
+            </div>
           </div>
         </div>
         {busyLoaderOverlay}
       </div>
     );
+  }
+
+  if (phase === "scan" && activeScan && previewImageUri && lastScanMode === "pack" &&
+      (followUp || (activeScan.status === "unresolved" && activeScan.uncertainty))) {
+    return <>
+      <ScanRetry locale={locale} scan={activeScan} photo={previewImageUri} close={restartToHome}
+        camera={() => {
+          if (followUp) { stopAllAudio(); setCameraTarget("pack"); setPhase("camera"); }
+          else restartScan("camera");
+        }}
+        upload={handleUpload} listen={toggleSpeak} speaking={isSpeaking} audioError={audioError} error={error}/>
+      {busyLoaderOverlay}
+    </>;
+  }
+
+  if (phase === "scan" && activeScan && usesVoiceResult(activeScan, lastScanMode, previewImageUri)) {
+    return <MedicineResult key={activeScan.scanId + ":" + activeScan.revision}
+      scan={activeScan} photo={previewImageUri ?? ""} locale={locale} askLabel={askLabel[locale]}
+      changeLanguage={next => { if (next !== locale) setLocale(next); }}
+      restart={() => { restartScan("camera"); if (activeScan.documentText) setCameraTarget("prescription"); }} />;
   }
 
   if (phase === "scan" && activeScan) {
@@ -938,7 +1121,7 @@ export function App() {
         <div className="page-shell page-shell--with-dock">
           <div className={`top-bar top-bar--sticky ${headerHidden ? "top-bar--hidden" : ""}`}>
             <span className="wordmark">OhoMed</span>
-            <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
+            <LanguagePill locale={locale} onChange={setLocale} onOpen={stopAllAudio} />
           </div>
 
           <div className="center-col scan-hero">
@@ -946,7 +1129,7 @@ export function App() {
               type="button"
               className="speaking-orb-wrap"
               onClick={() => {
-                if (activeScan.status === "needs_clarification" && activeScan.question?.inputModes.includes("voice")) {
+                if (isRecording || (activeScan.status === "needs_clarification" && activeScan.question?.inputModes.includes("voice"))) {
                   void toggleVoiceAnswer();
                 } else if (activeScan.status === "identified" || activeScan.status === "unresolved") {
                   void toggleSpeak("normal");
@@ -1023,7 +1206,7 @@ export function App() {
                         : activeScan.product?.productId === "scanned-prescription" ||
                             lastScanMode === "prescription"
                           ? t("uploadPrescription")
-                          : t("verifiedResult")}
+                          : t("medicineCardLabel")}
             </span>
 
             {previewImageUri && activeScan.status !== "identified" ? (
@@ -1055,6 +1238,10 @@ export function App() {
                       : t("hereIsWhatIFound")}
             </h1>
 
+            {audioError && <p role="alert">{guidance[locale].unavailable}</p>}
+            {activeScan.uncertainty && <p role="status" style={{textAlign:"center"}}>
+              {activeScan.uncertainty.explanation} {activeScan.uncertainty.nextUsefulAction}
+            </p>}
             {activeScan.status === "unresolved" && activeScan.uncertainty ? (
               <div style={{ marginTop: 6, width: "100%", display: "flex", justifyContent: "center" }}>
                 {activeScan.uncertainty.offerPharmacistHelp ? (
@@ -1073,8 +1260,7 @@ export function App() {
                     className="btn-soft"
                     style={{ maxWidth: 240 }}
                     onClick={() => {
-                      mediaPlayer.stop();
-                      setIsSpeaking(false);
+                      stopAllAudio();
                       setCameraTarget(lastScanMode);
                       setPhase("camera");
                     }}
@@ -1102,8 +1288,7 @@ export function App() {
                   style={{ maxWidth: 260 }}
                   disabled={busy}
                   onClick={() => {
-                    mediaPlayer.stop();
-                    setIsSpeaking(false);
+                    stopAllAudio();
                     setCameraTarget("prescription");
                     setPhase("camera");
                   }}
@@ -1184,21 +1369,21 @@ export function App() {
                   </div>
                 ) : null}
                 <div className="med-row">
-                  <span className="med-row__key">{t("directions")}</span>
-                  <span className="med-row__val">
-                    {activeScan.personalPrescription?.dose ??
+                  <span className="med-row__key">{activeScan.documentText ? t("uploadPrescription") : t("directions")}</span>
+                  <span className="med-row__val" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
+                    {activeScan.documentText ?? activeScan.personalPrescription?.dose ??
                       activeScan.product.genericIngredients.map((i) => i.name).join(", ")}
                   </span>
                 </div>
               </div>
 
+              {activeScan.documentText && <p className="med-card__note">{activeScan.learn?.precautions[0]}</p>}
               <div className="rx-card__actions">
                 <button
                   type="button"
                   className="btn-soft"
                   onClick={() => {
-                    mediaPlayer.stop();
-                    setIsSpeaking(false);
+                    stopAllAudio();
                     setCameraTarget("pack");
                     setPhase("camera");
                   }}
@@ -1210,8 +1395,7 @@ export function App() {
                   type="button"
                   className="btn-amber-link"
                   onClick={() => {
-                    mediaPlayer.stop();
-                    setIsSpeaking(false);
+                    stopAllAudio();
                     setCameraTarget("prescription");
                     setPhase("camera");
                   }}
@@ -1365,6 +1549,7 @@ export function App() {
                   <button
                     type="button"
                     className="btn-primary"
+                    disabled={isRecording}
                     onClick={() => toggleSpeak("normal")}
                   >
                     {isSpeaking ? t("stopSpeaking") : t("listen")}
@@ -1372,6 +1557,7 @@ export function App() {
                   <button
                     type="button"
                     className="btn-circle"
+                    disabled={isRecording}
                     onClick={() => toggleSpeak("slower")}
                     aria-label="Listen slower"
                   >
@@ -1389,148 +1575,17 @@ export function App() {
     );
   }
 
-  return (
-    <div className="sage-mesh">
-      <div className="page-shell">
-        <div className={`top-bar top-bar--sticky ${headerHidden ? "top-bar--hidden" : ""}`}>
-          <span className="wordmark">OhoMed</span>
-          <LanguagePill locale={locale} onChange={setLocale} title={t("chooseLanguageTitle")} />
-        </div>
-
-        <div className="home-hero-group">
-          <div className="home-header--center">
-            <h1 className="home-greeting">{t("homeHeadline")}</h1>
-            {error ? (
-              <p style={{ color: "var(--danger)", fontSize: 13, fontWeight: 600 }}>{error}</p>
-            ) : null}
-          </div>
-
-          <div className="home-guide-stage" aria-hidden="true">
-            <div className="home-story-card">
-              {/* Step 1: Medicine strip being scanned */}
-              <div className="story-scene story-scene--medicine">
-                <svg className="story-art-svg" viewBox="0 0 160 148" fill="none">
-                  <rect x="42" y="16" width="76" height="116" rx="16" fill="#FFFFFF" stroke="#1B6544" strokeWidth="2.4" />
-                  <circle cx="66" cy="44" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <circle cx="94" cy="44" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <circle cx="66" cy="74" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <circle cx="94" cy="74" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <circle cx="66" cy="104" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <circle cx="94" cy="104" r="8" fill="#E3F2EA" stroke="#1B6544" strokeWidth="1.8" />
-                  <g className="story-scan-line">
-                    <line x1="28" y1="30" x2="132" y2="30" stroke="#1B6544" strokeWidth="3" strokeLinecap="round" />
-                    <rect x="28" y="20" width="104" height="10" fill="#1B6544" fillOpacity="0.14" />
-                  </g>
-                </svg>
-                <p className="story-step-label">{t("storyStepMedicine")}</p>
-              </div>
-
-              {/* Step 2: Prescription document being scanned */}
-              <div className="story-scene story-scene--doc">
-                <svg className="story-art-svg" viewBox="0 0 160 148" fill="none">
-                  <rect x="38" y="14" width="84" height="120" rx="14" fill="#FAF3E8" stroke="#9A6220" strokeWidth="2.4" />
-                  <line x1="56" y1="42" x2="104" y2="42" stroke="#9A6220" strokeOpacity="0.65" strokeWidth="3" strokeLinecap="round" />
-                  <line x1="56" y1="62" x2="98" y2="62" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
-                  <line x1="56" y1="82" x2="102" y2="82" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
-                  <line x1="56" y1="102" x2="88" y2="102" stroke="#9A6220" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" />
-                  <g className="story-scan-line">
-                    <line x1="26" y1="30" x2="134" y2="30" stroke="#9A6220" strokeWidth="3" strokeLinecap="round" />
-                    <rect x="26" y="20" width="108" height="10" fill="#9A6220" fillOpacity="0.14" />
-                  </g>
-                </svg>
-                <p className="story-step-label">{t("storyStepPrescription")}</p>
-              </div>
-
-              {/* Step 3: Real Oho speaking waveform result */}
-              <div className="story-scene story-scene--voice">
-                <div className="story-voice-orb">
-                  <span className="story-bar" />
-                  <span className="story-bar" />
-                  <span className="story-bar" />
-                  <span className="story-bar" />
-                  <span className="story-bar" />
-                </div>
-                <p className="story-step-label">{t("storyStepListen")}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="action-card">
-            <div className="home-scan-grid">
-              <button
-                type="button"
-                className="home-mini-card home-mini-card--medicine"
-                disabled={busy}
-                onClick={() => {
-                  mediaPlayer.unlock();
-                  setCameraTarget("pack");
-                  setPhase("camera");
-                }}
-              >
-                <Pill size={22} strokeWidth={2.2} />
-                <span>{t("medicineCardLabel")}</span>
-              </button>
-              <button
-                type="button"
-                className="home-mini-card home-mini-card--prescription"
-                disabled={busy}
-                onClick={() => {
-                  mediaPlayer.unlock();
-                  setCameraTarget("prescription");
-                  setPhase("camera");
-                }}
-              >
-                <FileText size={22} strokeWidth={2.2} />
-                <span>{t("uploadPrescription")}</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn-amber-link"
-              disabled={busy}
-              onClick={handleUpload}
-              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}
-            >
-              <ImageIcon size={17} strokeWidth={2.2} />
-              <span>{t("uploadPhoto")}</span>
-            </button>
-          </div>
-
-          <div className="center-col" style={{ gap: 6 }}>
-            <p className="footer-note">{t("confirmDoseFooter")}</p>
-            <button
-              type="button"
-              style={{ fontSize: 13, fontWeight: 700, color: "var(--primary)" }}
-              onClick={() => setSamplesOpen(true)}
-            >
-              {t("trySample")}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {samplesOpen ? (
-        <div className="sheet-backdrop" onClick={() => setSamplesOpen(false)}>
-          <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-handle" />
-            <div className="sheet-title">{t("trySample")}</div>
-            {sampleOptions.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="sheet-option"
-                disabled={busy}
-                onClick={() => startScan({ source: "sample", sampleId: s.id })}
-              >
-                <span>{s.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {busyLoaderOverlay}
-    </div>
-  );
+  return <div className="sage-mesh oh-surface">
+    <Home locale={locale} changeLanguage={setLocale} labels={ui} greeting={t(getTimeGreetingKey())}
+      samples={sampleOptions} sample={sampleId => void startScan({source:"sample", sampleId})}
+      open={target => {
+        mediaPlayer.unlock();
+        setError(null);
+        setCameraTarget(target);
+        setPhase("camera");
+      }}
+      upload={target => { setCameraTarget(target); void handleUpload(target); }}
+      disabled={busy || picking} error={error}/>
+    {busyLoaderOverlay}
+  </div>;
 }

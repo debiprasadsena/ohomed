@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" font-family="Avenir Next, sans-serif" fill="white">
+<defs>
+<radialGradient id="bg" cx="76%" cy="50%" r="69%">
+<stop stop-color="#33896a"/><stop offset=".52" stop-color="#17634b"/><stop offset="1" stop-color="#0b4739"/>
+</radialGradient>
+<linearGradient id="foil" x2=".8" y2="1">
+<stop stop-color="#fcffff"/><stop offset=".28" stop-color="#bed4ce"/><stop offset=".58" stop-color="#f5fffb"/><stop offset="1" stop-color="#9abbb4"/>
+</linearGradient>
+<linearGradient id="cap" x2="0" y2="1">
+<stop stop-color="#ffd48a"/><stop offset=".25" stop-color="#ffb55e"/><stop offset=".7" stop-color="#ff864a"/><stop offset="1" stop-color="#cc5028"/>
+</linearGradient>
+<linearGradient id="white" x2="0" y2="1">
+<stop stop-color="#fff"/><stop offset=".5" stop-color="#fff9ed"/><stop offset="1" stop-color="#d2ccbf"/>
+</linearGradient>
+<pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#34594f" opacity=".17"/></pattern>
+<filter id="drop" x="-60%" y="-60%" width="220%" height="240%"><feDropShadow dx="2" dy="17" stdDeviation="15" flood-color="#002a21" flood-opacity=".48"/></filter>
+<g id="capsule">
+<rect width="100" height="42" rx="21" fill="url(#white)"/>
+<path d="M51 0H21a21 21 0 0 0 0 42h30Z" fill="url(#cap)"/>
+<path d="M12 10Q16 6 22 6H43" stroke="white" stroke-opacity=".48" stroke-width="4" fill="none" stroke-linecap="round"/>
+</g>
+<g id="cell">
+<rect width="120" height="62" rx="31" fill="#71928c" stroke="white" stroke-width="3"/>
+<rect x="2" y="3" width="116" height="57" rx="29" fill="url(#foil)"/>
+<rect x="10" y="14" width="100" height="42" rx="21" fill="#55716a" opacity=".55"/>
+<use xlink:href="#capsule" x="10" y="9"/>
+</g>
+<g id="tablet">
+<circle cy="8" r="35" fill="#c3baaa"/><circle r="35" fill="url(#white)"/>
+<path d="M-33 0H33" stroke="#c9bda7" stroke-width="4"/><path d="M-32 3H32" stroke="white" stroke-width="2"/>
+</g>
+</defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<g fill="none" transform="translate(49 36) scale(1.1)"><g clip-path="url(#clip0_horz_brand)">
+<path d="M23.9317 49.0103L41.7508 31.1912C47.2182 25.7239 56.0825 25.7239 61.5498 31.1912C67.0171 36.6585 67.0171 45.5229 61.5498 50.9902L43.7307 68.8093C38.2634 74.2766 29.3991 74.2766 23.9317 68.8093C18.4644 63.3419 18.4644 54.4776 23.9317 49.0103Z" stroke-width="4.2" stroke="white"/>
+<path d="M32.8408 40.1007L41.7504 31.1912C44.3759 28.5657 47.9368 27.0907 51.6499 27.0907C55.3629 27.0907 58.9238 28.5657 61.5494 31.1912C64.1749 33.8167 65.6499 37.3776 65.6499 41.0907C65.6499 44.8037 64.1749 48.3646 61.5494 50.9902L52.6398 59.8997L32.8408 40.1007Z" fill="white"/>
+<path d="M29.0615 56.1629V59.4295M34.1949 51.4962V64.0962M39.3282 54.7629V60.8295" stroke-width="3.17333" stroke-linecap="round" stroke-linejoin="round" stroke="url(#paint0_horz_brand)"/>
+</g>
+<path d="M269.806 70.2556C267.267 70.2556 265.004 69.6485 263.018 68.4343C261.067 67.22 259.522 65.5643 258.381 63.4669C257.278 61.3696 256.726 58.978 256.726 56.2919C256.726 53.6059 257.278 51.2142 258.381 49.1169C259.522 47.0196 261.067 45.3639 263.018 44.1496C265.004 42.9354 267.267 42.3283 269.806 42.3283C271.646 42.3283 273.302 42.6778 274.773 43.3769C276.282 44.076 277.515 45.0511 278.471 46.3021C279.465 47.5164 280.017 48.9146 280.127 50.4967V61.8112C280.017 63.3934 279.483 64.8284 278.527 66.1162C277.57 67.3672 276.337 68.3791 274.829 69.1518C273.32 69.8877 271.646 70.2556 269.806 70.2556ZM271.296 62.6391C272.511 62.6391 273.559 62.3815 274.442 61.8664C275.325 61.3144 276.025 60.5601 276.54 59.6035C277.055 58.6468 277.312 57.543 277.312 56.2919C277.312 55.0409 277.055 53.9555 276.54 53.0356C276.061 52.0789 275.362 51.3246 274.442 50.7727C273.559 50.2208 272.529 49.9448 271.352 49.9448C270.174 49.9448 269.125 50.2208 268.206 50.7727C267.323 51.3246 266.605 52.0789 266.053 53.0356C265.538 53.9923 265.28 55.0777 265.28 56.2919C265.28 57.5062 265.538 58.5916 266.053 59.5483C266.568 60.505 267.286 61.2593 268.206 61.8112C269.125 62.3631 270.156 62.6391 271.296 62.6391ZM285.26 69.7037H276.981V62.4735L278.251 55.9608L276.816 49.4481V29.634H285.26V69.7037Z" fill="white"/>
+<path d="M243.598 70.3108C240.691 70.3108 238.097 69.7221 235.816 68.5446C233.572 67.3304 231.805 65.6562 230.518 63.5221C229.23 61.388 228.586 58.978 228.586 56.2919C228.586 53.6059 229.211 51.2142 230.462 49.1169C231.75 46.9828 233.48 45.3086 235.651 44.0944C237.821 42.8802 240.268 42.2731 242.991 42.2731C245.64 42.2731 247.977 42.8434 250.001 43.984C252.024 45.1247 253.606 46.7069 254.747 48.7306C255.925 50.7543 256.513 53.0724 256.513 55.6848C256.513 56.1631 256.476 56.6783 256.403 57.2302C256.366 57.7453 256.274 58.3524 256.127 59.0515L233.001 59.1067V53.3115L252.539 53.2563L248.897 55.6848C248.86 54.1394 248.621 52.87 248.179 51.8765C247.738 50.8463 247.075 50.0736 246.192 49.5585C245.346 49.0065 244.297 48.7306 243.046 48.7306C241.722 48.7306 240.563 49.0433 239.569 49.6688C238.613 50.2576 237.858 51.1038 237.306 52.2077C236.791 53.3115 236.534 54.6546 236.534 56.2367C236.534 57.8189 236.81 59.1803 237.362 60.321C237.95 61.4248 238.76 62.2895 239.79 62.915C240.857 63.5037 242.108 63.7981 243.543 63.7981C244.868 63.7981 246.064 63.5773 247.131 63.1358C248.198 62.6574 249.136 61.9583 249.945 61.0385L254.582 65.6746C253.257 67.22 251.656 68.3791 249.78 69.1517C247.903 69.9244 245.843 70.3108 243.598 70.3108Z" fill="white"/>
+<path d="M185.955 69.7037V30.7379H192.137L207.48 54.6362H204.334L219.622 30.7379H225.859V69.7037H217.194V45.3639L218.739 45.7502L208.75 61.3145H203.01L193.075 45.7502L194.565 45.3639V69.7037H185.955Z" fill="white"/>
+<path d="M168.504 70.3108C165.745 70.3108 163.243 69.7037 160.998 68.4894C158.791 67.2384 157.043 65.5458 155.755 63.4117C154.467 61.2776 153.823 58.886 153.823 56.2367C153.823 53.5875 154.467 51.2142 155.755 49.1169C157.043 47.0196 158.791 45.3638 160.998 44.1496C163.206 42.8986 165.708 42.2731 168.504 42.2731C171.301 42.2731 173.803 42.8802 176.011 44.0944C178.218 45.3086 179.966 46.9828 181.254 49.1169C182.542 51.2142 183.186 53.5875 183.186 56.2367C183.186 58.886 182.542 61.2776 181.254 63.4117C179.966 65.5458 178.218 67.2384 176.011 68.4894C173.803 69.7037 171.301 70.3108 168.504 70.3108ZM168.504 62.639C169.719 62.639 170.786 62.3815 171.706 61.8664C172.625 61.3144 173.325 60.5601 173.803 59.6035C174.318 58.61 174.576 57.4878 174.576 56.2367C174.576 54.9857 174.318 53.9003 173.803 52.9804C173.288 52.0237 172.57 51.2878 171.65 50.7727C170.767 50.2208 169.719 49.9448 168.504 49.9448C167.327 49.9448 166.278 50.2208 165.358 50.7727C164.439 51.2878 163.721 52.0237 163.206 52.9804C162.691 53.9371 162.433 55.0409 162.433 56.2919C162.433 57.5062 162.691 58.61 163.206 59.6035C163.721 60.5601 164.439 61.3144 165.358 61.8664C166.278 62.3815 167.327 62.639 168.504 62.639Z" fill="white"/>
+<path d="M143.93 69.7037V54.4154C143.93 53.0172 143.488 51.8949 142.605 51.0487C141.759 50.1656 140.673 49.724 139.349 49.724C138.429 49.724 137.619 49.9264 136.92 50.3312C136.221 50.6991 135.669 51.251 135.264 51.9869C134.86 52.686 134.657 53.4955 134.657 54.4154L131.401 52.8148C131.401 50.7175 131.843 48.8778 132.726 47.2956C133.609 45.7134 134.841 44.4992 136.423 43.6529C138.006 42.7698 139.827 42.3283 141.888 42.3283C143.985 42.3283 145.825 42.7698 147.407 43.6529C148.989 44.4992 150.203 45.695 151.049 47.2404C151.933 48.749 152.374 50.5151 152.374 52.5389V69.7037H143.93ZM126.213 69.7037V29.634H134.657V69.7037H126.213Z" fill="white"/>
+<path d="M103.327 70.366C100.383 70.366 97.6606 69.8509 95.1585 68.8206C92.6933 67.7903 90.5224 66.3553 88.6458 64.5156C86.7693 62.6758 85.3159 60.5417 84.2856 58.1133C83.2554 55.648 82.7402 52.9988 82.7402 50.1656C82.7402 47.2956 83.2554 44.6463 84.2856 42.2179C85.3159 39.7894 86.7509 37.6737 88.5906 35.8708C90.4304 34.031 92.5829 32.6144 95.0481 31.6209C97.5502 30.5907 100.273 30.0756 103.217 30.0756C106.123 30.0756 108.809 30.5907 111.275 31.6209C113.777 32.6144 115.948 34.031 117.787 35.8708C119.664 37.6737 121.117 39.8078 122.148 42.2731C123.178 44.7015 123.693 47.3508 123.693 50.2208C123.693 53.054 123.178 55.7032 122.148 58.1685C121.117 60.5969 119.682 62.731 117.843 64.5708C116.003 66.3737 113.832 67.7903 111.33 68.8206C108.865 69.8509 106.197 70.366 103.327 70.366ZM103.217 62.4735C105.535 62.4735 107.558 61.9583 109.288 60.9281C111.054 59.8978 112.415 58.4628 113.372 56.6231C114.329 54.7465 114.807 52.594 114.807 50.1656C114.807 48.3258 114.531 46.6701 113.979 45.1983C113.427 43.6897 112.636 42.4019 111.606 41.3348C110.576 40.231 109.343 39.4031 107.908 38.8511C106.51 38.2624 104.946 37.9681 103.217 37.9681C100.899 37.9681 98.8564 38.4832 97.0902 39.5135C95.3609 40.5069 94.0179 41.9235 93.0612 43.7633C92.1045 45.5662 91.6262 47.7003 91.6262 50.1656C91.6262 52.0053 91.9022 53.6795 92.4541 55.1881C93.006 56.6967 93.7787 58.0029 94.7722 59.1067C95.8024 60.1738 97.0351 61.0017 98.4701 61.5904C99.9051 62.1791 101.487 62.4735 103.217 62.4735Z" fill="white"/>
+<defs>
+<linearGradient id="paint0_horz_brand" x1="34.1949" y1="51.4962" x2="34.1949" y2="64.0962" gradientUnits="userSpaceOnUse">
+<stop stop-color="#DFFF86"/>
+<stop offset="0.509615" stop-color="#85F3EC"/>
+<stop offset="1" stop-color="#90FFCF"/>
+</linearGradient>
+<clipPath id="clip0_horz_brand">
+<rect width="56" height="56" fill="white" transform="translate(14.7402 22)"/>
+</clipPath>
+</defs>
+</g>
+<g font-size="96" font-weight="700" letter-spacing="-3">
+<text x="68" y="253">Know your</text>
+<text x="68" y="360" fill="#dfff86">medicine.</text>
+</g>
+<text x="72" y="432" font-size="33" font-weight="500" letter-spacing="-.8">Scan it. Hear it. Understand it.</text>
+<g transform="translate(72 501)" font-size="19" font-weight="600" fill="#dcf4e9">
+<g fill="white" opacity=".09"><rect width="244" height="44" rx="13"/><rect x="256" width="234" height="44" rx="13"/></g>
+<g fill="none" stroke="#baf5d6" stroke-width="2" stroke-linecap="round">
+<circle cx="25" cy="22" r="10"/><ellipse cx="25" cy="22" rx="4" ry="10"/><path d="M15 22h20M273 19v6m5-11v16m5-19v22m5-17v12m5-9v6"/>
+</g>
+<text x="46" y="29">11 Indian languages</text><text x="305" y="29">Voice-first guidance</text>
+</g>
+<g opacity=".65" text-anchor="middle" font-size="32" font-weight="bold">
+<g transform="translate(673 114) rotate(-12)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">En</text></g>
+<g transform="translate(818 73) rotate(10)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">हि</text></g>
+<g transform="translate(989 86) rotate(-14)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">ଓ</text></g>
+<g transform="translate(1113 161) rotate(13)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">മ</text></g>
+<g transform="translate(1120 313) rotate(-10)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">ಕ</text></g>
+<g transform="translate(1106 485) rotate(14)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">తె</text></g>
+<g transform="translate(974 562) rotate(-8)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">த</text></g>
+<g transform="translate(799 549) rotate(12)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">म</text></g>
+<g transform="translate(634 493) rotate(-9)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">বা</text></g>
+<g transform="translate(655 328) rotate(11)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">ગુ</text></g>
+<g transform="translate(692 220) rotate(-6)"><rect x="-33" y="-33" width="66" height="66" rx="19" fill="white" fill-opacity=".12" stroke="#bdecd7" stroke-opacity=".42"/><text y="11">ਪ</text></g>
+</g>
+<g transform="translate(892 298) rotate(17)" filter="url(#drop)">
+<rect x="-143" y="-131" width="286" height="269" rx="24" fill="#839f96"/>
+<rect x="-143" y="-134" width="286" height="268" rx="24" fill="url(#foil)" stroke="white" stroke-width="2"/>
+<rect x="-143" y="-134" width="286" height="268" rx="24" fill="url(#grain)"/>
+<use xlink:href="#cell" x="-126" y="-112"/><use xlink:href="#cell" x="6" y="-112"/>
+<use xlink:href="#cell" x="-126" y="-31"/><use xlink:href="#cell" x="6" y="-31"/>
+<use xlink:href="#cell" x="-126" y="50"/><use xlink:href="#cell" x="6" y="50"/>
+</g>
+<g filter="url(#drop)">
+<use xlink:href="#tablet" transform="translate(727 422) rotate(-33)"/>
+<use xlink:href="#tablet" transform="translate(1041 407) rotate(31) scale(.84)"/>
+<use xlink:href="#capsule" transform="translate(824 473) rotate(-24) scale(1.25)"/>
+</g>
+</svg>

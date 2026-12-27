@@ -46,15 +46,15 @@ export function createSession(session: StoredScanSession): void {
 
 export function getSession(scanId: string, fallbackToken?: string): StoredScanSession | undefined {
   const session = sessions.get(scanId);
-  if (session) {
-    return session.revoked ? undefined : session;
-  }
+  if (session?.revoked) return undefined;
+  // A follow-up frame may have landed on another serverless instance.
+  // Prefer its newer signed revision, but never roll the local state back.
   const hydrated = verifySessionToken(fallbackToken);
-  if (hydrated && hydrated.scanId === scanId) {
+  if (hydrated && hydrated.scanId === scanId && (!session || hydrated.revision > session.revision)) {
     sessions.set(scanId, hydrated);
     return hydrated;
   }
-  return undefined;
+  return session;
 }
 
 export function revokeSession(scanId: string): boolean {
