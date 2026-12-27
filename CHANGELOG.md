@@ -1,6 +1,34 @@
 # OhoMed change log
 
-## Unreleased · 26 December 2026
+## 27 December 2026 · Catalogue and onboarding release
+
+This release is included in commit `12d10b3` on `main`.
+
+### What changed
+
+**Medicine catalogue**
+
+- Expanded the catalogue to **200 branded medicine products**, **93 ingredient monographs** and **182 OCR aliases**.
+- Added verified brand mappings from Sun Pharma, Cipla, Mankind, IPCA, Franco-Indian, Pfizer/Corex, Glenmark and Aristo product information.
+- Added liquid-medicine coverage for common cough products, including Grilinctus, Grilinctus-DX, Grilinctus-BM, Grilinctus-LS, Corex DX, Asthakind, Ascoril-D and Ambrodil variants.
+- Preserved exact ingredient strength and dosage form matching; brand-only or lookalike matches remain blocked.
+
+**Documentation and provenance**
+
+- Updated the README to explain the 200-product count, service/API usage, catalogue terminology, source provenance and safety scope.
+- Added a developer guide covering environment setup, API routes, deployment, troubleshooting and contribution workflow.
+- Recorded manufacturer product lists, CDSCO/NLEM, Jan Aushadhi and pharmacy references through per-record `sourceRevision` links.
+
+**Verification**
+
+- `npm run catalog:import` reports 200 brands and 93 monographs.
+- Type checking passes.
+- All **160 automated tests** pass with `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test`.
+- `git diff --check` passes.
+
+The catalogue count refers to distinct brand-strength-form records, not unique ingredients, total medicines sold in India, or market share. Real-world OCR accuracy and current stock availability still require field validation.
+
+## 26 December 2026 · Scan guidance snapshot
 
 This snapshot compares the local working tree, including new files, with the last push to `main` at `0ec21fd` on 26 December 2026.
 

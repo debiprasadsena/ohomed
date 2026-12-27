@@ -103,6 +103,8 @@ Most households across India already have access to a smartphone. OhoMed turns t
 
 ## Developer Guide
 
+For a newcomer-focused walkthrough of environment setup, API routes, deployment, troubleshooting and contribution checks, see the [OhoMed developer guide](docs/DEVELOPER_GUIDE.md).
+
 ### Prerequisites
 
 - Node.js 22 or newer
