@@ -1,0 +1,68 @@
+import { useLayoutEffect, useRef } from "react";
+import { Camera, Check, CircleAlert, Image, MapPin, Square, Volume2, X } from "lucide-react";
+import { guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
+import { MedicineMagnifierLoader } from "./MedicineMagnifierLoader";
+import { scanLabels } from "./scanLabels";
+import "./ScanFeedback.css";
+
+export function ScanProgress({locale, mode, photo, close}: {
+  locale: LocaleCode; mode: "pack" | "prescription"; photo: string; close: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const labels = scanLabels[locale];
+  const t = UI_TRANSLATIONS[locale];
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return <dialog className="scan-progress" ref={dialog} onCancel={close} lang={locale} aria-labelledby="scan-status">
+    <div className="scan-stage">
+      <button aria-label={t.closeBtn} className="scan-close" onClick={close}><X/></button>
+      <div aria-hidden="true"><MedicineMagnifierLoader mode={mode}/></div>
+      <div role="status">
+        <h1 id="scan-status">{mode === "pack" ? labels.checking : labels.reading}</h1>
+        <div className="scan-snapshot">
+          {!photo.startsWith("data:application/pdf") && <img src={photo} alt=""/>}
+          <Check size={18}/>{mode === "pack" ? labels.captured : t.uploadPrescription}
+        </div>
+      </div>
+    </div>
+  </dialog>;
+}
+
+export function ScanRetry({locale, scan, photo, close, camera, upload, listen, speaking, audioError, error}: {
+  locale: LocaleCode; scan: ScanStateResponse; photo: string; close: () => void;
+  camera: () => void; upload: () => void; listen: () => void; speaking: boolean;
+  audioError: boolean; error: string | null;
+}) {
+  const labels = scanLabels[locale];
+  const t = UI_TRANSLATIONS[locale];
+  const reason = scan.uncertainty;
+  const prompt = scan.question?.id === "pack-flip" ? guidance[locale].flip : guidance[locale].closer;
+  return <div className="sage-mesh" lang={locale}>
+    <main className="scan-stage scan-retry">
+      <button aria-label={t.closeBtn} className="scan-close" onClick={close}><X/></button>
+      <div className="scan-review">
+        <img src={photo} alt=""/>
+        <span>{reason ? <CircleAlert/> : <Check/>}</span>
+      </div>
+      <div role="status">
+        <h1>{reason ? t.cannotConfirm : labels.more}</h1>
+        <p>{reason?.explanation ?? prompt}</p>
+        {reason && <p className="scan-advice">{reason.nextUsefulAction}</p>}
+      </div>
+      <button className="scan-listen" onClick={listen}>
+        {speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={20}/>}{speaking ? t.stopSpeaking : t.listen}
+      </button>
+      {(error || audioError) && <p role="alert">{error ?? guidance[locale].unavailable}</p>}
+      <div className="scan-actions">
+        {reason?.offerPharmacistHelp ?
+          <a className="btn-primary" target="_blank" rel="noreferrer"
+            href="https://www.google.com/maps/search/pharmacy+near+me"><MapPin size={21}/>{t.findPharmacist}</a> :
+          <button className="btn-primary" onClick={upload}><Image size={20}/>{t.uploadPhoto}</button>}
+        <button className="scan-listen" onClick={camera}><Camera size={20}/>{t.rescanMedicine}</button>
+      </div>
+    </main>
+  </div>;
+}

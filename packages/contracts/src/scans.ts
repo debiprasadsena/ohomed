@@ -100,11 +100,14 @@ export const UncertaintyPanelSchema = z.object({
     "lookalike_unresolved",
     "prescription_mismatch",
     "missing_source",
+    "wrong_subject",
+    "unclear_subject",
   ]),
   missingOrConflictingField: z.string(),
   explanation: z.string(),
   nextUsefulAction: z.string(),
   offerPharmacistHelp: z.boolean(),
+  detectedSubject: z.enum(["pack", "prescription"]).optional(),
 });
 export type UncertaintyPanel = z.infer<typeof UncertaintyPanelSchema>;
 
@@ -112,6 +115,8 @@ export const CreateScanRequestSchema = z.object({
   source: InputSourceSchema,
   scanMode: z.enum(["pack", "prescription"]).optional(),
   sampleId: z.string().optional(),
+  gtin: z.string().regex(/^\d{14}$/).optional(),
+  previous: z.object({ scanId: z.string(), revision: z.number().int() }).optional(),
   imageDataUrl: z.string().max(4_000_000).optional(),
   consentAccepted: z.literal(true),
   locale: LocaleCodeSchema,
@@ -129,17 +134,24 @@ export const AttachPrescriptionRequestSchema = z.object({
 });
 export type AttachPrescriptionRequest = z.infer<typeof AttachPrescriptionRequestSchema>;
 
+export const VoiceTopicSchema = z.enum(["uses", "precautions", "side_effects", "refer", "clarify"]);
+export type VoiceTopic = z.infer<typeof VoiceTopicSchema>;
+
 export const VoiceAnswerRequestSchema = z.object({
   questionId: z.string(),
   revision: z.number().int().nonnegative(),
   locale: LocaleCodeSchema,
   audioBase64: z.string().min(1).max(6_000_000),
+  previousTopic: VoiceTopicSchema.optional(),
 });
 export type VoiceAnswerRequest = z.infer<typeof VoiceAnswerRequestSchema>;
 
 export const VoiceAnswerResponseSchema = z.object({
   transcript: z.string(),
-  confidence: z.number().min(0).max(1),
+  confidence: z.number().min(0).max(1).optional(),
+  topic: VoiceTopicSchema.optional(),
+  showDocument: z.boolean().optional(),
+  answer: z.string().optional(),
   provider: z.enum(["sarvam_saaras", "mock"]),
   needsConfirmation: z.boolean(),
 });
@@ -153,11 +165,19 @@ export const SubmitAnswerRequestSchema = z.object({
 });
 export type SubmitAnswerRequest = z.infer<typeof SubmitAnswerRequestSchema>;
 
+const PrescriptionSectionSchema = z.object({
+  kind: z.enum(["medicine","test","care"]),
+  lines: z.array(z.string().min(1)).min(1),
+});
+export type PrescriptionSection = z.infer<typeof PrescriptionSectionSchema>;
+
 export const ScanStateResponseSchema = z.object({
   scanId: z.string(),
   status: ScanStatusSchema,
   revision: z.number().int().nonnegative(),
   sessionToken: z.string().optional(),
+  documentText: z.string().optional(),
+  documentSections: z.array(PrescriptionSectionSchema).optional(),
   question: ScanQuestionSchema.optional(),
   product: ProductFactPanelSchema.optional(),
   learn: LearnPanelSchema.optional(),
@@ -171,7 +191,9 @@ export const PlaybackRequestSchema = z.object({
   scanId: z.string(),
   locale: LocaleCodeSchema,
   speed: z.enum(["normal", "slower"]),
-  section: z.enum(["product", "learn", "personal_prescription", "non_prescription", "help"]),
+  section: z.union([VoiceTopicSchema, z.enum(["identity", "ingredients", "product", "learn", "personal_prescription", "non_prescription", "help", "document"])]),
+  stream: z.boolean().optional(),
+  revision: z.number().int().optional(),
   confirmedPrivatePlayback: z.boolean().optional(),
 });
 export type PlaybackRequest = z.infer<typeof PlaybackRequestSchema>;

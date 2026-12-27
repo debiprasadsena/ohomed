@@ -1,16 +1,14 @@
-import * as pdfjsLib from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
+import { printRegion } from "./quality";
 export interface PickedImage {
   fileName: string;
+  tooLarge?: boolean;
   previewUrl: string;
   dataUrl: string;
 }
 
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeStream: MediaStream | null = null;
+let cameraGeneration = 0;
 
 // 1-frame silent WAV to unlock iOS/Safari audio inside synchronous user tap handlers
 const SILENT_WAV =
@@ -23,63 +21,124 @@ function getSharedAudio(): HTMLAudioElement {
   return activeAudioEl;
 }
 
+let objectUrl: string | undefined;
+let playing: AbortController | undefined;
+
+function waitFor(target: EventTarget, event: string, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const handlers = new AbortController();
+    const finish = (ok: boolean) => {
+      handlers.abort();
+      if (ok) resolve();
+      else reject(new Error("Audio interrupted"));
+    };
+    target.addEventListener(event, () => finish(true), { signal: handlers.signal });
+    target.addEventListener("error", () => finish(false), { signal: handlers.signal });
+    signal.addEventListener("abort", () => finish(false), { signal: handlers.signal });
+  });
+}
+
 export const mediaPlayer = {
   unlock() {
-    try {
-      const audio = getSharedAudio();
-      if (!audio.src || audio.paused) {
-        audio.src = SILENT_WAV;
-        audio.volume = 0;
-        void audio.play().then(() => {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.volume = 1;
-        }).catch(() => {});
-      }
-    } catch {
-      // ignore unlock errors
-    }
-  },
-  playBase64(audioBase64: string, _speed: "normal" | "slower", onEnd?: () => void) {
-    this.stop();
     const audio = getSharedAudio();
-    const mime = audioBase64.startsWith("UklGR") ? "audio/wav" : "audio/mp3";
-    audio.src = `data:${mime};base64,${audioBase64}`;
-    audio.volume = 1;
-    audio.playbackRate = 1.0;
-    audio.onended = () => onEnd?.();
-    audio.onerror = () => onEnd?.();
-    void audio.play().catch(() => {
-      onEnd?.();
-    });
+    if (!audio.paused) return;
+    audio.src = SILENT_WAV;
+    audio.volume = 0;
+    void audio.play().then(() => {
+      if (audio.src === SILENT_WAV) audio.pause();
+    }).catch(() => {});
   },
-  speakFallback(text: string, locale: string, speed: "normal" | "slower", onEnd?: () => void) {
-    this.stop();
-    if (!("speechSynthesis" in window)) {
-      onEnd?.();
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = locale;
-    utterance.rate = speed === "slower" ? 0.72 : 0.88;
-    utterance.onend = () => onEnd?.();
-    utterance.onerror = () => onEnd?.();
-    window.speechSynthesis.speak(utterance);
+  setPlaybackRate(rate: number) {
+    if (playing && activeAudioEl) activeAudioEl.playbackRate = rate;
+  },
+  position() {
+    return playing && activeAudioEl ? activeAudioEl.currentTime || 0 : 0;
+  },
+  fractionPlayed() {
+    const audio = activeAudioEl;
+    if (!audio || !playing || !Number.isFinite(audio.duration) || audio.duration <= 0) return null;
+    return Math.min(1, audio.currentTime / audio.duration);
+  },
+  pause() {
+    activeAudioEl?.pause();
+  },
+  async resume() {
+    if (!playing || !activeAudioEl) throw new Error("Playback stopped");
+    await activeAudioEl.play();
   },
   stop() {
+    playing?.abort();
+    playing = undefined;
     if (activeAudioEl) {
-      activeAudioEl.onended = null;
-      activeAudioEl.onerror = null;
       activeAudioEl.pause();
-      activeAudioEl.currentTime = 0;
+      activeAudioEl.removeAttribute("src");
+      activeAudioEl.load();
     }
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = undefined;
+  },
+  async play(source: string | ((signal: AbortSignal) => Promise<Response>), onStart?: () => void, getRate?: () => number, offset = 0) {
+    this.stop();
+    playing = new AbortController();
+    const { signal } = playing;
+    const audio = getSharedAudio();
+    audio.volume = 1;
+    const start = async (url: string) => {
+      signal.throwIfAborted();
+      const metadata = offset > 0 ? waitFor(audio, "loadedmetadata", signal) : null;
+      audio.src = url;
+      if (metadata) {
+        await metadata;
+        signal.throwIfAborted();
+        // Leave a short overlap so a question never cuts off a word.
+        if (offset < audio.duration) audio.currentTime = Math.max(0,offset - 0.35);
+      }
+      audio.playbackRate = getRate?.() ?? 1;
+      await audio.play();
+      signal.throwIfAborted();
+      onStart?.();
+      await waitFor(audio, "ended", signal);
+    };
+    try {
+      if (typeof source === "string") return await start(source);
+      const response = await source(signal);
+      signal.throwIfAborted();
+      if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("audio/")) {
+        throw new Error("Audio unavailable");
+      }
+      // Safari versions without MP3 MediaSource support still use the same Sarvam voice.
+      if (offset > 0 || !window.MediaSource?.isTypeSupported("audio/mpeg")) {
+        const blob = await response.blob();
+        signal.throwIfAborted();
+        objectUrl = URL.createObjectURL(blob);
+        return await start(objectUrl);
+      }
+      const stream = new MediaSource();
+      objectUrl = URL.createObjectURL(stream);
+      const open = waitFor(stream, "sourceopen", signal);
+      const playback = start(objectUrl);
+      const pump = async () => {
+        await open;
+        const buffer = stream.addSourceBuffer("audio/mpeg");
+        const reader = response.body!.getReader();
+        for (;;) {
+          const {done,value} = await reader.read();
+          signal.throwIfAborted();
+          if (done) break;
+          buffer.appendBuffer(value);
+          await waitFor(buffer, "updateend", signal);
+        }
+        stream.endOfStream();
+      };
+      await Promise.all([playback, pump()]);
+    } finally {
+      if (!signal.aborted) this.stop();
     }
   },
 };
 
-function computeCanvasSharpness(canvas: HTMLCanvasElement): number {
+function computeCanvasSharpness(canvas: HTMLCanvasElement, checkLabel = false): number {
   const probe = document.createElement("canvas");
   probe.width = 160;
   probe.height = 120;
@@ -106,27 +165,38 @@ function computeCanvasSharpness(canvas: HTMLCanvasElement): number {
       count += 1;
     }
   }
-  return count > 0 ? lapSum / count : 0;
+  const score = count > 0 ? lapSum / count : 0;
+  // A small sharp label can occupy only a fraction of the guide.
+  if (checkLabel && score < 5.5 && printRegion(new Uint8Array(luma), probe.width).printed) return 5.5;
+  return score;
 }
 
-export async function isDataUrlBlurry(dataUrl: string): Promise<boolean> {
-  if (dataUrl.startsWith("data:application/pdf")) {
-    return false;
+export async function prepareUpload(dataUrl: string, isPack: boolean): Promise<string | null> {
+  if (dataUrl.startsWith("data:application/pdf")) return dataUrl;
+  const img = new Image();
+  img.src = dataUrl;
+  try {
+    await img.decode();
+  } catch {
+    return null;
   }
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement("canvas");
-      c.width = Math.min(640, img.width || 640);
-      c.height = Math.min(480, img.height || 480);
-      const ctx = c.getContext("2d");
-      if (!ctx) return resolve(false);
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      resolve(computeCanvasSharpness(c) < 5.5);
-    };
-    img.onerror = () => resolve(false);
-    img.src = dataUrl;
-  });
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  const longest = Math.max(img.width, img.height);
+  const draw = (limit: number) => {
+    const scale = Math.min(1, limit / longest);
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  };
+  draw(640);
+  if (computeCanvasSharpness(canvas, isPack) < 5.5) return null;
+  // Keep small originals. Bound large phone uploads without decoding them twice.
+  if (!isPack || (longest <= 1600 && dataUrl.length < 3_800_000)) return dataUrl;
+  draw(1600);
+  const compressed = canvas.toDataURL("image/jpeg", 0.88);
+  return compressed.length < dataUrl.length ? compressed : dataUrl;
 }
 
 function enhanceDocumentCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
@@ -266,6 +336,7 @@ export const cameraController = {
   },
   async start(videoEl: HTMLVideoElement): Promise<void> {
     this.stop();
+    const generation = cameraGeneration;
     if (!window.isSecureContext) {
       throw new Error(
         "Camera needs http://localhost:5173 on desktop or HTTPS on mobile. Use Upload photo below."
@@ -277,7 +348,11 @@ export const cameraController = {
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
         audio: false,
       });
     } catch {
@@ -286,24 +361,21 @@ export const cameraController = {
         audio: false,
       });
     }
+    if (generation !== cameraGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
     activeStream = stream;
     videoEl.srcObject = stream;
     await videoEl.play();
   },
-  capture(
-    videoEl: HTMLVideoElement,
-    guideEl?: HTMLElement | null,
-    maxDim = 1080,
-    autoCropDoc = false
-  ): (PickedImage & { isBlurry: boolean }) | null {
-    if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
-
+  region(videoEl: HTMLVideoElement, guideEl?: HTMLElement | null) {
     let sx = 0;
     let sy = 0;
     let sw = videoEl.videoWidth;
     let sh = videoEl.videoHeight;
 
-    if (guideEl && !autoCropDoc) {
+    if (guideEl) {
       const vRect = videoEl.getBoundingClientRect();
       const gRect = guideEl.getBoundingClientRect();
       if (vRect.width > 0 && vRect.height > 0 && gRect.width > 0 && gRect.height > 0) {
@@ -321,6 +393,18 @@ export const cameraController = {
       }
     }
 
+    return {sx,sy,sw,sh};
+  },
+  capture(
+    videoEl: HTMLVideoElement,
+    guideEl?: HTMLElement | null,
+    maxDim = 1080,
+    autoCropDoc = false
+  ): (PickedImage & { isBlurry: boolean; sharpness: number }) | null {
+    if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
+
+    const {sx,sy,sw,sh} = this.region(videoEl,autoCropDoc ? null : guideEl);
+
     const outScale = Math.min(1, maxDim / Math.max(sw, sh));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(sw * outScale);
@@ -329,16 +413,18 @@ export const cameraController = {
     if (!ctx) return null;
     ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     const finalCanvas = autoCropDoc ? autoCropDocumentCanvas(canvas) : canvas;
-    const isBlurry = computeCanvasSharpness(finalCanvas) < 5.5;
+    const sharpness = computeCanvasSharpness(finalCanvas, !autoCropDoc);
+    const isBlurry = sharpness < 5.5;
     const dataUrl = finalCanvas.toDataURL("image/jpeg", maxDim > 1080 ? 0.85 : 0.82);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
       previewUrl: dataUrl,
       dataUrl,
-      isBlurry,
+      isBlurry, sharpness,
     };
   },
   stop() {
+    cameraGeneration++;
     if (activeStream) {
       for (const track of activeStream.getTracks()) track.stop();
       activeStream = null;
@@ -348,7 +434,12 @@ export const cameraController = {
 
 async function renderPdfFirstPageToJpeg(file: File): Promise<PickedImage | null> {
   try {
-    const buffer = await file.arrayBuffer();
+    const [pdfjsLib, worker, buffer] = await Promise.all([
+      import("pdfjs-dist"),
+      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+      file.arrayBuffer(),
+    ]);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
     const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
     const page = await pdf.getPage(1);
     const baseViewport = page.getViewport({ scale: 1 });
@@ -381,6 +472,7 @@ export function pickImageFile(allowPdf = false): Promise<PickedImage | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
+    input.oncancel = () => resolve(null);
     input.accept = allowPdf
       ? "image/jpeg,image/png,image/webp,image/*,application/pdf,.pdf"
       : "image/jpeg,image/png,image/webp,image/*";
@@ -388,11 +480,11 @@ export function pickImageFile(allowPdf = false): Promise<PickedImage | null> {
       const file = input.files?.[0];
       if (!file) return resolve(null);
       if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
-        if (file.size <= 2_600_000) {
+        if (file.size <= 2_990_000) {
           const preview = await renderPdfFirstPageToJpeg(file);
           const reader = new FileReader();
           reader.onload = () => {
-            if (typeof reader.result !== "string") return resolve(preview);
+            if (typeof reader.result !== "string") return resolve(null);
             resolve({
               fileName: file.name,
               previewUrl: preview?.previewUrl ?? reader.result,
@@ -402,7 +494,8 @@ export function pickImageFile(allowPdf = false): Promise<PickedImage | null> {
           reader.readAsDataURL(file);
           return;
         }
-        void renderPdfFirstPageToJpeg(file).then(resolve);
+        // Never silently substitute page one for a multi-page document.
+        resolve({fileName:file.name, previewUrl:"", dataUrl:"", tooLarge:true});
         return;
       }
       const reader = new FileReader();
@@ -424,9 +517,14 @@ let activeRecorder: MediaRecorder | null = null;
 let recordedChunks: Blob[] = [];
 let activeMicStream: MediaStream | null = null;
 let vadTimer: number | null = null;
+let recordingLimit: number | null = null;
 let vadCtx: AudioContext | null = null;
 
 function cleanupVad() {
+  if (recordingLimit !== null) {
+    window.clearTimeout(recordingLimit);
+    recordingLimit = null;
+  }
   if (vadTimer !== null) {
     window.clearInterval(vadTimer);
     vadTimer = null;
@@ -437,26 +535,46 @@ function cleanupVad() {
   }
 }
 
+let recordingGeneration = 0;
 export const voiceRecorder = {
   isSupported(): boolean {
     return Boolean(window.isSecureContext && navigator.mediaDevices && typeof MediaRecorder !== "undefined");
   },
-  async start(onAutoStop?: () => void): Promise<void> {
+  async start(onAutoStop?: () => void, onLevel?: (level: number) => void): Promise<void> {
     this.cancel();
     if (!this.isSupported()) {
       throw new Error("Voice recording needs http://localhost:5173 or HTTPS.");
     }
+    const generation = recordingGeneration;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (generation !== recordingGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      throw new Error("Recording cancelled");
+    }
     activeMicStream = stream;
     recordedChunks = [];
-    const recorder = new MediaRecorder(stream);
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream);
+      recorder.start(250);
+    } catch (err) {
+      this.cancel();
+      throw err;
+    }
     recorder.ondataavailable = (ev) => {
+      if (generation !== recordingGeneration) return;
       if (ev.data.size > 0) recordedChunks.push(ev.data);
     };
     activeRecorder = recorder;
-    recorder.start(250);
 
-    // Voice Activity Detection: auto-stop 1.3s after user finishes speaking (max 9s)
+    // Voice Activity Detection: auto-stop after a natural pause (max 15s)
+    if (onAutoStop) {
+      recordingLimit = window.setTimeout(() => {
+        if (generation !== recordingGeneration) return;
+        cleanupVad();
+        onAutoStop();
+      }, 15000);
+    }
     if (onAutoStop && typeof AudioContext !== "undefined") {
       try {
         const ctx = new AudioContext();
@@ -471,7 +589,7 @@ export const voiceRecorder = {
         const buf = new Uint8Array(analyser.fftSize);
         let heardSpeech = false;
         let silenceMs = 0;
-        const startedAt = Date.now();
+        let speechFrames = 0;
 
         vadTimer = window.setInterval(() => {
           analyser.getByteTimeDomainData(buf);
@@ -481,20 +599,24 @@ export const voiceRecorder = {
             sumSq += norm * norm;
           }
           const rms = Math.sqrt(sumSq / buf.length);
+          onLevel?.(Math.min(1, rms * 9));
           if (rms > 0.015) {
-            heardSpeech = true;
+            // A single tap or click should not end the recording.
+            speechFrames++;
+            if (speechFrames >= 2) heardSpeech = true;
             silenceMs = 0;
-          } else if (heardSpeech) {
-            silenceMs += 150;
+          } else {
+            speechFrames = 0;
+            if (heardSpeech) silenceMs += 150;
           }
 
-          if ((heardSpeech && silenceMs >= 1300) || Date.now() - startedAt >= 9000) {
+          if (heardSpeech && silenceMs >= 1050) {
             cleanupVad();
             onAutoStop();
           }
         }, 150);
       } catch {
-        // Fallback to manual Stop & Send if AudioContext fails
+        // Manual send and the recording limit still work without an analyser
       }
     }
   },
@@ -504,6 +626,7 @@ export const voiceRecorder = {
       const recorder = activeRecorder;
       if (!recorder) return reject(new Error("No active recording."));
       recorder.onstop = () => {
+        if (activeRecorder !== recorder) return reject(new Error("Recording cancelled"));
         const blob = new Blob(recordedChunks, { type: recorder.mimeType || "audio/webm" });
         if (activeMicStream) {
           for (const track of activeMicStream.getTracks()) track.stop();
@@ -523,6 +646,7 @@ export const voiceRecorder = {
     });
   },
   cancel() {
+    recordingGeneration++;
     cleanupVad();
     if (activeRecorder && activeRecorder.state !== "inactive") {
       activeRecorder.stop();

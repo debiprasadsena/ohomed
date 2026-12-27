@@ -3268,5 +3268,136 @@ export const REAL_MONOGRAPHS: Record<string, MonographEntry> = {
       "generalLabelNote": "Prescription muscle-relaxant combination; follow your doctor's exact dose.",
       "sourceReference": "CDSCO Schedule H"
     }
+  },
+  "domperidone:10mg+naproxen:500mg|tablet": {
+    "key": "domperidone:10mg+naproxen:500mg|tablet",
+    "genericIngredients": [
+      {
+        "name": "Naproxen",
+        "strength": "500 mg"
+      },
+      {
+        "name": "Domperidone",
+        "strength": "10 mg"
+      }
+    ],
+    "expectedStrength": "500 mg / 10 mg",
+    "expectedFormulation": "Tablet",
+    "symptomTags": [],
+    "learn": {
+      "commonUses": [
+        "Used for migraine with nausea."
+      ],
+      "precautions": [
+        "Use only as prescribed. Ask your doctor or pharmacist to check your other medicines."
+      ],
+      "sideEffects": [
+        "Dizziness or dry mouth."
+      ],
+      "sourceReference": "Tata 1mg · Naxdom 500",
+      "revision": "https://www.1mg.com/drugs/naxdom-500-tablet-677272"
+    },
+    "nonPrescription": {
+      "applicable": false
+    }
+  },
+  "domperidone:10mg+naproxen:250mg|tablet": {
+    "key": "domperidone:10mg+naproxen:250mg|tablet",
+    "genericIngredients": [
+      {
+        "name": "Naproxen",
+        "strength": "250 mg"
+      },
+      {
+        "name": "Domperidone",
+        "strength": "10 mg"
+      }
+    ],
+    "expectedStrength": "250 mg / 10 mg",
+    "expectedFormulation": "Tablet",
+    "symptomTags": [],
+    "learn": {
+      "commonUses": [
+        "Used for migraine with nausea."
+      ],
+      "precautions": [
+        "Use only as prescribed. Ask your doctor or pharmacist to check your other medicines."
+      ],
+      "sideEffects": [
+        "Dizziness or dry mouth."
+      ],
+      "sourceReference": "Tata 1mg · Naxdom 250",
+      "revision": "https://www.1mg.com/drugs/naxdom-250-tablet-675808"
+    },
+    "nonPrescription": {
+      "applicable": false
+    }
+  },
+  "losartan:50mg|tablet": {
+    "key": "losartan:50mg|tablet",
+    "genericIngredients": [
+      {
+        "name": "Losartan",
+        "strength": "50 mg"
+      }
+    ],
+    "expectedStrength": "50 mg",
+    "expectedFormulation": "Tablet",
+    "symptomTags": [
+      "blood pressure",
+      "hypertension",
+      "heart"
+    ],
+    "learn": {
+      "commonUses": [
+        "Used for high blood pressure and some heart conditions when prescribed."
+      ],
+      "precautions": [
+        "Take only as prescribed. Ask a doctor or pharmacist to check your other medicines."
+      ],
+      "sideEffects": [
+        "Dizziness or tiredness can occur."
+      ],
+      "sourceReference": "Tata 1mg · Losar 50 · https://www.1mg.com/drugs/losar-50-tablet-74731",
+      "revision": "in-cat-2026-12"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription medicine; confirm the dose with your doctor.",
+      "sourceReference": "Tata 1mg · Losar 50"
+    }
+  },
+  "human-insulin:100iu/ml|injection": {
+    "key": "human-insulin:100iu/ml|injection",
+    "genericIngredients": [
+      {
+        "name": "Human insulin",
+        "strength": "100 IU/ml"
+      }
+    ],
+    "expectedStrength": "100 IU/ml",
+    "expectedFormulation": "Injection",
+    "symptomTags": [
+      "diabetes",
+      "blood sugar"
+    ],
+    "learn": {
+      "commonUses": [
+        "Prescription insulin used to control blood glucose."
+      ],
+      "precautions": [
+        "Dose and timing must be set by a clinician. Follow the printed storage instructions and never change the dose yourself."
+      ],
+      "sideEffects": [
+        "Low blood sugar can occur and needs urgent attention."
+      ],
+      "sourceReference": "CDSCO · Recombinant Human Insulin 100 Units/ml · https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2018/UploadCTApprovals/78.pdf",
+      "revision": "in-cat-2026-12"
+    },
+    "nonPrescription": {
+      "applicable": false,
+      "generalLabelNote": "Prescription injection; verify the exact product and dose with a clinician.",
+      "sourceReference": "CDSCO · Recombinant Human Insulin 100 Units/ml"
+    }
   }
 };

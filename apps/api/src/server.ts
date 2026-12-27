@@ -1,3 +1,4 @@
+import { speechClip } from "./speech.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
@@ -7,6 +8,7 @@ try {
   // .env is optional in CI/production where env vars are injected directly
 }
 import {
+  readGtin, missingSubject,
   AttachPrescriptionRequestSchema,
   CreateScanRequestSchema,
   LocaleCodeSchema,
@@ -15,12 +17,22 @@ import {
   SubmitAnswerRequestSchema,
   VoiceAnswerRequestSchema,
   type ErrorResponse,
+  type PlaybackRequest,
 } from "@ohomed/contracts";
-import { FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
+import { prescriptionSections, hasPrescriptionEvidence, possiblePrescription, splitEvidence, recoverBrand, unrelatedPack, REAL_BRANDS, FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
 import { getLocalizedUiStrings, localizeScanResponse, warmAllLocales } from "./i18n/translator.js";
 import { parseAndValidateImageDataUrl } from "./media/validate.js";
 import { getSarvamStatus, sarvamClient } from "./sarvam/client.js";
-import { createSession, getSession, revokeSession, signSessionToken, type StoredScanSession } from "./store.js";
+import { createSession, getSession, revokeSession, signSessionToken, verifySessionToken, type StoredScanSession } from "./store.js";
+
+// Only trust catalogue IDs from the operator's reviewed GTIN mapping.
+const barcodeIndex = new Map<string,string>();
+for (const [raw,id] of Object.entries(JSON.parse(process.env.OHOMED_GTIN_MAP ?? "{}"))) {
+  const code = readGtin(raw);
+  if (!code || typeof id !== "string" || REAL_BRANDS[id]?.labelStatus !== "current" ||
+      barcodeIndex.has(code)) throw new Error("Invalid or duplicate GTIN mapping");
+  barcodeIndex.set(code,id);
+}
 
 const PORT = Number(process.env.PORT ?? 4000);
 const scanRateWindow = new Map<string, number[]>();
@@ -83,8 +95,27 @@ function getHeaderToken(req: IncomingMessage): string | undefined {
   return typeof val === "string" ? val : undefined;
 }
 
+const outcomes = new Map<string, number>();
+
 async function withSessionToken(session: StoredScanSession) {
-  const localized = await localizeScanResponse(evaluateScan(session), session.locale);
+  const scan = evaluateScan(session);
+  if (session.packViews) {
+    const outcome = scan.uncertainty?.reasonCode ?? scan.question?.id ?? scan.status;
+    outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+    // Aggregate counters only. No image, OCR, user, scan ID or medicine name.
+    if (process.env.SCAN_METRICS === "1") console.info("pack outcomes", Object.fromEntries(outcomes));
+  }
+  if (scan.product && !scan.documentText && scan.personalPrescription?.verificationState !== "simulated_verified") {
+    const request: PlaybackRequest = {
+      scanId: scan.scanId, locale: session.locale, speed: "normal",
+      section: scan.status === "identified" ? (session.packViews ? "identity" : "product") : "help",
+    };
+    const playback = evaluatePlayback(scan, request);
+    if (playback.allowed && playback.textToSpeak) {
+      speechClip(playback.textToSpeak, request, true, session.packViews ? scan : undefined);
+    }
+  }
+  const localized = await localizeScanResponse(scan, session.locale);
   return { ...localized, sessionToken: signSessionToken(session) };
 }
 
@@ -148,7 +179,24 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
 
+      const {previous, imageDataUrl, source} = parsed.data;
+      const isPack = parsed.data.scanMode !== "prescription" && source !== "sample";
+      if ((source !== "sample" && !imageDataUrl) || (source === "sample" && imageDataUrl)) {
+        sendError(res, 400, "INVALID_INPUT", "Please provide a real photo or choose a sample.");
+        return;
+      }
+      const token = getHeaderToken(req);
+      const signed = previous && verifySessionToken(token);
+      const prior = signed && signed.scanId === previous?.scanId && signed.revision === previous.revision
+        ? getSession(signed.scanId, token) : undefined;
+      if (previous && (!isPack || !prior?.packViews || previous.revision !== prior.revision ||
+          prior.packViews.length >= 3 || Date.now() - prior.createdAt > 300000 ||
+          evaluateScan(prior).status !== "needs_clarification")) {
+        sendError(res, 409, "STALE_REVISION", "Start a new scan for this pack.");
+        return;
+      }
       let extractedPack = undefined;
+      let documentSections = undefined;
       if (parsed.data.imageDataUrl) {
         const validated = parseAndValidateImageDataUrl(parsed.data.imageDataUrl);
         if (!validated) {
@@ -160,6 +208,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           );
           return;
         }
+        if (!getSarvamStatus().liveEnabled) {
+          sendError(res, 503, "INVALID_INPUT", "Image reading is unavailable. Try a demo sample.");
+          return;
+        }
         const doc = await sarvamClient.parseDocument({
           imageBase64: validated.base64,
           mimeType: validated.mimeType,
@@ -167,21 +219,52 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           mode: parsed.data.scanMode === "prescription" ? "mixed" : "printed",
           scanMode: parsed.data.scanMode,
         });
-        if (doc.extracted) {
-          extractedPack = doc.extracted;
+        const rawFields = doc.extracted ?? {evidenceLineIds:[],rawText:doc.lines.map(l => l.text).join("\n")};
+        const evidence = splitEvidence([isPack ? rawFields.rawText ?? "" : rawFields.prescriptionSummary ?? ""]);
+        const text = evidence.lines.join(isPack ? " " : "\n").trim();
+        const fields = isPack ? recoverBrand({...rawFields, rawText:text}) : rawFields;
+        const unclear = !!fields.unclearSubject || evidence.ambiguous;
+        // Never sign or append a rejected view to a valid scan.
+        const detectedSubject = unclear ? undefined : doc.detectedSubject ?? (isPack
+          ? (fields.isPrescription ? "prescription" as const : undefined)
+          : (!fields.isPrescription && Boolean(fields.brandName || fields.ingredients?.length || fields.strength || fields.formulation)
+              ? "pack" as const : undefined));
+        if (detectedSubject || unclear || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
+          sendJson(res,200,missingSubject(isPack ? "pack" : "prescription",parsed.data.locale,randomUUID(),1,
+            unclear || (!isPack && possiblePrescription(text)), detectedSubject));
+          return;
+        }
+        if (isPack) {
+          const code = readGtin(parsed.data.gtin ?? "");
+          extractedPack = {...fields, rawText:text, barcodeProductId:code ? barcodeIndex.get(code) : undefined};
         } else {
-          const extracted = await sarvamClient.extractPackFields({ lines: doc.lines });
-          extractedPack = extracted.fields;
+          documentSections = prescriptionSections(text);
+          if (!documentSections.length) {
+            sendJson(res,200,missingSubject("prescription",parsed.data.locale,randomUUID(),1,true));
+            return;
+          }
         }
       }
 
+      if (prior && previous && extractedPack) {
+        if (prior.revoked || prior.revision !== previous.revision) {
+          sendError(res, 409, "STALE_REVISION", "This scan has changed.");
+          return;
+        }
+        prior.packViews!.push(extractedPack);
+        prior.revision++;
+        prior.locale = parsed.data.locale;
+        sendJson(res, 200, await withSessionToken(prior));
+        return;
+      }
       const scanId = randomUUID();
-      const sampleId = extractedPack ? undefined : (parsed.data.sampleId ?? "sample_clear_otc");
+      const sampleId = extractedPack || documentSections ? undefined : (parsed.data.sampleId ?? "sample_clear_otc");
       const session = {
         scanId,
         scanMode: parsed.data.scanMode,
         sampleId,
-        extractedPack,
+        documentSections,
+        packViews: isPack && extractedPack ? [extractedPack] : undefined,
         locale: parsed.data.locale,
         revision: 1,
         answers: [],
@@ -217,6 +300,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
       const body = await readJsonBody(req);
+      if (session.packViews) {
+        sendError(res, 400, "INVALID_INPUT", "Pack identification requires printed evidence.");
+        return;
+      }
       const parsed = SubmitAnswerRequestSchema.safeParse(body);
       if (!parsed.success) {
         sendError(res, 400, "INVALID_INPUT", "Invalid answer payload.");
@@ -270,10 +357,46 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         sendError(res, 409, "STALE_REVISION", "Stale scan revision; please refresh.");
         return;
       }
+      const documentQuestion = parsed.data.questionId === "ask-document";
+      const followUp = parsed.data.questionId === "ask-product";
+      const current = evaluateScan(session);
+      if (documentQuestion && (!current.documentText || !getSarvamStatus().liveEnabled)) {
+        sendError(res,400,"INVALID_INPUT","Scan a prescription first.");
+        return;
+      }
+      if (followUp && (!session.packViews || !current.product || !getSarvamStatus().liveEnabled)) {
+        sendError(res, 400, "INVALID_INPUT", "Scan a labelled product first.");
+        return;
+      }
       const transcription = await sarvamClient.transcribeSpeech({
+        keyterms: followUp && current.product ? [
+          current.product.brandName, ...current.product.genericIngredients.map(i => i.name),
+        ] : undefined,
         audioBase64: parsed.data.audioBase64,
         locale: parsed.data.locale,
       });
+      if (followUp || documentQuestion) {
+        const intent = transcription.needsConfirmation ? "clarify" :
+          await sarvamClient.classifyQuestion(transcription.transcript, documentQuestion, parsed.data.previousTopic);
+        if (documentQuestion && intent === "read") {
+          // Voice recognition never grants permission to speak private text.
+          sendJson(res,200,{...transcription,showDocument:true});
+          return;
+        }
+        const topic = intent === "read" ? "clarify" : intent;
+        const request: PlaybackRequest = { scanId:session.scanId, speed:"normal", section:topic,
+          locale:parsed.data.locale };
+        const playback = evaluatePlayback(current, request);
+        if (!playback.allowed || !playback.textToSpeak) {
+          sendError(res,403,"PLAYBACK_BLOCKED","Cannot answer this question.");
+          return;
+        }
+        const clip = speechClip(playback.textToSpeak, request, true,
+          session.packViews && ["uses","precautions","side_effects"].includes(topic) ? current : undefined);
+        await clip.translated;
+        sendJson(res,200,{...transcription,topic,answer:clip.narration});
+        return;
+      }
       sendJson(res, 200, transcription);
       return;
     }
@@ -299,7 +422,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       if (parsed.data.declined) {
         session.hasPrescription = false;
         session.prescriptionSampleId = undefined;
-        session.extractedPrescriptionText = undefined;
+        session.documentSections = undefined;
       } else if (parsed.data.prescriptionDataUrl) {
         const validated = parseAndValidateImageDataUrl(parsed.data.prescriptionDataUrl);
         if (!validated) {
@@ -311,11 +434,26 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           );
           return;
         }
-        session.hasPrescription = true;
-        session.extractedPrescriptionText = await sarvamClient.parsePrescriptionImage({
-          imageBase64: validated.base64,
-          mimeType: validated.mimeType,
+        const doc = await sarvamClient.parseDocument({
+          imageBase64:validated.base64, mimeType:validated.mimeType, locale:session.locale,
+          mode:"mixed", scanMode:"prescription",
         });
+        const text = doc.extracted?.prescriptionSummary ?? "";
+        const detectedSubject = doc.detectedSubject ?? (!doc.extracted?.isPrescription && Boolean(
+          doc.extracted?.brandName || doc.extracted?.ingredients?.length || doc.extracted?.strength || doc.extracted?.formulation
+        ) ? "pack" as const : undefined);
+        if (detectedSubject || !doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
+          sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,
+            !!doc.extracted?.unclearSubject || possiblePrescription(text), detectedSubject));
+          return;
+        }
+        const sections = prescriptionSections(text);
+        if (!sections.length) {
+          sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,true));
+          return;
+        }
+        session.hasPrescription = true;
+        session.documentSections = sections;
       } else {
         session.hasPrescription = true;
         session.prescriptionSampleId =
@@ -356,21 +494,30 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         sendError(res, 400, "INVALID_INPUT", "Invalid playback request.");
         return;
       }
+      if (parsed.data.scanId !== session.scanId ||
+          (parsed.data.revision !== undefined && parsed.data.revision !== session.revision)) {
+        sendError(res, 409, "STALE_REVISION", "This result has changed.");
+        return;
+      }
       const current = evaluateScan(session);
       const playback = evaluatePlayback(current, parsed.data);
       if (playback.allowed && playback.textToSpeak) {
-        const translated = await sarvamClient.translateText({
-          text: playback.textToSpeak,
-          sourceLocale: "en",
-          targetLocale: playback.locale,
-        });
-        const localizedText = translated.translatedText;
-        const tts = await sarvamClient.synthesizeSpeech({
-          text: localizedText,
-          locale: playback.locale,
-          speed: parsed.data.speed,
-        });
-        sendJson(res, 200, { ...playback, textToSpeak: localizedText, ...tts });
+        // These answers are fixed help messages. Document text itself stays private.
+        const fixedHelp = current.documentText && ["refer","clarify","precautions"].includes(parsed.data.section);
+        const reusable = Boolean(fixedHelp || current.product && !current.documentText &&
+          ["identity","ingredients","product","uses","precautions","side_effects","refer","clarify"].includes(parsed.data.section) &&
+          current.personalPrescription?.verificationState !== "simulated_verified");
+        const clip = speechClip(playback.textToSpeak, parsed.data, reusable,
+          reusable && session.packViews && ["identity","ingredients","product","uses","precautions","side_effects"].includes(parsed.data.section) ? current : undefined);
+        if (parsed.data.stream) {
+          await clip.send(res);
+          return;
+        }
+        while (!clip.done) await clip.changed;
+        const textToSpeak = clip.narration ?? playback.textToSpeak;
+        sendJson(res, 200, { ...playback, textToSpeak,
+          audioBase64: clip.failed ? undefined : Buffer.concat(clip.chunks).toString("base64"),
+          provider: clip.failed ? "unavailable" : "sarvam_bulbul" });
         return;
       }
       sendJson(res, playback.allowed ? 200 : 403, playback);
@@ -403,7 +550,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
 
     sendError(res, 404, "INVALID_INPUT", "Route not found.");
   } catch (err) {
-    console.error("[OhoMed API error]", err);
+    if (res.headersSent || res.destroyed) { res.destroy(); return; }
+    console.error("[OhoMed API error]", err instanceof Error ? err.name : "Unknown");
     sendError(res, 500, "INVALID_INPUT", "Unexpected server error.");
   }
 }

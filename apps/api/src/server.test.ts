@@ -1,10 +1,38 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PassThrough, Readable } from "node:stream";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { server } from "./server.js";
+import { sarvamClient } from "./sarvam/client.js";
+import { handleRequest, server } from "./server.js";
 
-let baseUrl = "";
+// CI sandboxes may prohibit localhost listeners. Exercise the same request
+// handler with in-memory streams while retaining socket integration by default.
+const inMemory = process.env.OHOMED_TEST_TRANSPORT === "memory";
+let baseUrl = "http://ohomed.test";
+
+function request(url: string, init: RequestInit = {}): Promise<Response> {
+  if (!inMemory) return fetch(url,init);
+  const req = Object.assign(Readable.from(init.body ? [String(init.body)] : []), {
+    method: init.method ?? "GET", url: new URL(url).pathname,
+    headers: Object.fromEntries(new Headers(init.headers).entries()),
+  });
+  return new Promise((resolve,reject) => {
+    const headers = new Headers();
+    const res = Object.assign(new PassThrough(), {
+      statusCode:200,
+      setHeader(name:string,value:string) { headers.set(name,value); },
+    });
+    const respond = () => resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+      status:res.statusCode, headers,
+    }));
+    res.once("readable",respond);
+    void handleRequest(req as unknown as IncomingMessage,res as unknown as ServerResponse).catch(reject);
+  });
+}
 
 beforeAll(async () => {
+  process.env.SARVAM_API_KEY = "";
+  if (inMemory) return;
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
       const addr = server.address() as AddressInfo;
@@ -15,14 +43,171 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (inMemory) return;
   await new Promise<void>((resolve, reject) => {
     server.close((err) => (err ? reject(err) : resolve()));
   });
 });
 
 describe("OhoMed API contracts", () => {
+  it.each(["pack","prescription"] as const)("discards unrelated %s photos before signing a session",async scanMode => {
+    vi.stubEnv("SARVAM_API_KEY","offline-test");
+    const caption = "A person wearing a blue shirt";
+    const parse = vi.spyOn(sarvamClient,"parseDocument").mockResolvedValue({
+      provider:"sarvam_doc_ai", lines:[{lineId:"L1",text:caption}],
+      extracted:scanMode === "pack" ? {rawText:caption, evidenceLineIds:["L1"]} :
+        {isPrescription:true, prescriptionSummary:caption,evidenceLineIds:["L1"]},
+    });
+    try {
+      const res = await request(baseUrl+"/api/scans", {method:"POST",body:JSON.stringify({
+        source:"camera",scanMode,locale:"or",imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==",consentAccepted:true,
+      })});
+      const scan = await res.json();
+      expect(scan).toMatchObject({status:"unresolved",uncertainty:{reasonCode:"wrong_subject",offerPharmacistHelp:false}});
+      expect(scan.uncertainty.explanation).toContain("ଏଠାରେ");
+      expect(JSON.stringify(scan)).not.toContain(caption);
+      expect(scan.sessionToken).toBeUndefined();
+      expect(scan.product).toBeUndefined();
+      expect(scan.documentText).toBeUndefined();
+    } finally {parse.mockRestore(); vi.unstubAllEnvs();}
+  });
+  it("identifies a prescription submitted to the medicine scanner", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument").mockResolvedValue({
+      provider: "sarvam_doc_ai", lines: [],
+      extracted: {isPrescription: true, rawText: "Rx\nTab Naxdom 500\n1-0-1", prescriptionSummary: "Rx\nTab Naxdom 500\n1-0-1", evidenceLineIds: []},
+    });
+    try {
+      const res = await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "pack", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })});
+      expect(await res.json()).toMatchObject({status: "unresolved", uncertainty: {
+        reasonCode: "wrong_subject", detectedSubject: "prescription",
+      }});
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
+  it("identifies a medicine submitted to the prescription scanner", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument").mockResolvedValue({
+      provider: "sarvam_doc_ai", lines: [],
+      extracted: {isPrescription: false, brandName: "Naxdom 500", formulation: "Tablet",
+        ingredients: ["Naproxen 500 mg", "Domperidone 10 mg"], rawText: "Naxdom 500 Tablet Naproxen 500 mg Domperidone 10 mg", evidenceLineIds: []},
+    });
+    try {
+      const res = await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "prescription", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })});
+      expect(await res.json()).toMatchObject({status: "unresolved", uncertainty: {
+        reasonCode: "wrong_subject", detectedSubject: "pack",
+      }});
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
+  it("answers scan questions without authorizing private document playback",async () => {
+    vi.stubEnv("SARVAM_API_KEY","offline-test");
+    const prescriptionSummary = "City Hospital\nPatient: Demo Person\nRx\nTab Naxdom 500\nTests: CBC\nAdvice: Rest\nPhone: 9999999999";
+    const parse = vi.spyOn(sarvamClient,"parseDocument").mockResolvedValue({
+      provider:"sarvam_doc_ai",lines:[],extracted:{isPrescription:true,prescriptionSummary,evidenceLineIds:[]},
+    });
+    const transcribe = vi.spyOn(sarvamClient,"transcribeSpeech").mockResolvedValue({
+      provider:"sarvam_saaras",transcript:"Read this",needsConfirmation:false,
+    });
+    const classify = vi.spyOn(sarvamClient,"classifyQuestion").mockResolvedValueOnce("read").mockResolvedValue("refer");
+    const synth = vi.spyOn(sarvamClient,"streamSpeech").mockImplementation(async () =>
+      new ReadableStream({start(c){c.enqueue(new Uint8Array([1]));c.close();}}));
+    try {
+      const scan = await (await request(baseUrl+"/api/scans",{method:"POST",body:JSON.stringify({
+        source:"camera",scanMode:"prescription",locale:"en",consentAccepted:true,
+        imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })})).json();
+      expect(scan.documentText).toBe("Tab Naxdom 500\n\nCBC\n\nRest");
+      expect(scan.documentSections.map((s:{kind:string}) => s.kind)).toEqual(["medicine","test","care"]);
+      const token = Buffer.from(scan.sessionToken.split(".")[0],"base64url").toString();
+      expect(JSON.stringify(scan) + token).not.toMatch(/Demo Person|City Hospital|9999999999/);
+      const post = (path:string, body:object) => request(baseUrl+path,{method:"POST",
+        headers:{"X-OhoMed-Session":scan.sessionToken},body:JSON.stringify({locale:"en",revision:1,...body})});
+      const ask = () => post("/api/scans/"+scan.scanId+"/voice-answer",
+        {questionId:"ask-document",audioBase64:"UklGRg=="});
+      const listen = (confirmedPrivatePlayback:boolean) => post("/api/results/"+scan.scanId+"/playback",
+        {section:"document",speed:"normal",scanId:scan.scanId,confirmedPrivatePlayback});
+      expect(await (await ask()).json()).toMatchObject({showDocument:true});
+      expect(classify).toHaveBeenCalledWith("Read this",true,undefined);
+      expect((await listen(false)).status).toBe(403);
+      expect(synth).not.toHaveBeenCalled();
+      expect(await (await ask()).json()).toMatchObject({topic:"refer",answer:expect.stringContaining("pharmacist")});
+      expect(synth.mock.calls[0]?.[0].text).not.toContain("Naxdom");
+      expect(await (await listen(true)).json()).toMatchObject({allowed:true,textToSpeak:expect.stringContaining("Medicines\nTab Naxdom 500\n\nLab tests\nCBC\n\nCare & follow-up\nRest")});
+    } finally {
+      parse.mockRestore();transcribe.mockRestore();classify.mockRestore();synth.mockRestore();vi.unstubAllEnvs();
+    }
+  });
+  it("guides a flip, retains the scan, rejects stale views and streams before completion", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument")
+      .mockResolvedValueOnce({ provider: "sarvam_doc_ai", lines: [],
+        extracted: { frontSideOnly: true, evidenceLineIds: [] } })
+      .mockResolvedValueOnce({ provider: "sarvam_doc_ai", lines: [],
+        extracted: { brandName: "Naxdom 500", formulation: "Tablets", evidenceLineIds: ["L1"],
+          rawText: "NAXDOM 500 Tablets Naproxen IP 500 mg Domperidone IP 10 mg" } });
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const synth = vi.spyOn(sarvamClient, "streamSpeech").mockResolvedValue(new ReadableStream({
+      start(c) { controller = c; c.enqueue(new Uint8Array([1,2,3])); },
+    }));
+    const scan = (previous?: {scanId:string; revision:number}, token = "") =>
+      request(baseUrl + "/api/scans", {
+        method:"POST", headers: {"X-OhoMed-Session":token},
+        body:JSON.stringify({ source:"camera", scanMode:"pack", previous, locale:"en",
+          imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==", consentAccepted:true }),
+      });
+    try {
+      const first = await (await scan()).json();
+      expect(first.question.id).toBe("pack-flip");
+      expect(synth).not.toHaveBeenCalled();
+      const previous = {scanId:first.scanId, revision:first.revision};
+      expect((await scan(previous,"invalid")).status).toBe(409);
+      const second = await (await scan(previous,first.sessionToken)).json();
+      expect(second).toMatchObject({scanId:first.scanId,revision:2,status:"identified",
+        product:{productId:"naxdom-500"},nonPrescription:{applicable:false}});
+      expect((await scan(previous,first.sessionToken)).status).toBe(409);
+      expect(parse).toHaveBeenCalledTimes(2);
+      expect(synth).toHaveBeenCalledTimes(1);
+      const response = await request(baseUrl + "/api/results/" + first.scanId + "/playback", {
+        method:"POST",body:JSON.stringify({scanId:first.scanId, revision:2, locale:"en",
+          section:"identity",speed:"normal",stream:true}),
+      });
+      expect(response.headers.get("content-type")).toBe("audio/mpeg");
+      const reader = response.body!.getReader();
+      expect((await reader.read()).value).toEqual(new Uint8Array([1,2,3]));
+      controller.enqueue(new Uint8Array([4]));
+      controller.close();
+      expect((await reader.read()).value).toEqual(new Uint8Array([4]));
+      expect((await reader.read()).done).toBe(true);
+      expect(synth).toHaveBeenCalledTimes(1);
+      const transcribe = vi.spyOn(sarvamClient,"transcribeSpeech").mockResolvedValue({
+        provider:"sarvam_saaras",transcript:"How many should I take?",needsConfirmation:false,
+      });
+      const classify = vi.spyOn(sarvamClient,"classifyQuestion").mockResolvedValue("refer");
+      try {
+        const ask = await request(baseUrl + "/api/scans/" + first.scanId + "/voice-answer", {
+          method:"POST", body:JSON.stringify({questionId:"ask-product",revision:2,
+            locale:"en",audioBase64:"UklGRg=="}),
+        });
+        expect(await ask.json()).toMatchObject({topic:"refer",answer:expect.stringContaining("doctor or pharmacist")});
+        expect(transcribe.mock.calls[0]?.[0].keyterms).toEqual(["Naxdom 500","Naproxen","Domperidone"]);
+      } finally {
+        transcribe.mockRestore();
+        classify.mockRestore();
+      }
+    } finally {
+      parse.mockRestore();
+      synth.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sets Cache-Control: no-store and enforces consent on POST /api/scans", async () => {
-    const badRes = await fetch(`${baseUrl}/api/scans`, {
+    const badRes = await request(`${baseUrl}/api/scans`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ source: "sample", locale: "en" }),
@@ -32,7 +217,7 @@ describe("OhoMed API contracts", () => {
   });
 
   it("runs full scan -> clarify -> identified -> playback -> revoke flow", async () => {
-    const createRes = await fetch(`${baseUrl}/api/scans`, {
+    const createRes = await request(`${baseUrl}/api/scans`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -52,7 +237,7 @@ describe("OhoMed API contracts", () => {
     expect(created.status).toBe("needs_clarification");
 
     // Stale revision should return 409
-    const staleRes = await fetch(`${baseUrl}/api/scans/${created.scanId}/answers`, {
+    const staleRes = await request(`${baseUrl}/api/scans/${created.scanId}/answers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -64,7 +249,7 @@ describe("OhoMed API contracts", () => {
     expect(staleRes.status).toBe(409);
 
     // Valid answer unlocks product
-    const ansRes = await fetch(`${baseUrl}/api/scans/${created.scanId}/answers`, {
+    const ansRes = await request(`${baseUrl}/api/scans/${created.scanId}/answers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -79,17 +264,17 @@ describe("OhoMed API contracts", () => {
     expect(identified.product?.productId).toBe("fictirelief-500");
 
     // Revoke session
-    const delRes = await fetch(`${baseUrl}/api/sessions/${created.scanId}`, {
+    const delRes = await request(`${baseUrl}/api/sessions/${created.scanId}`, {
       method: "DELETE",
     });
     expect(delRes.status).toBe(200);
 
-    const afterDel = await fetch(`${baseUrl}/api/scans/${created.scanId}`);
+    const afterDel = await request(`${baseUrl}/api/scans/${created.scanId}`);
     expect(afterDel.status).toBe(404);
   });
 
-  it("validates imageDataUrl, runs Document AI + 105B pipeline, and transcribes voice answers", async () => {
-    const invalidImgRes = await fetch(`${baseUrl}/api/scans`, {
+  it("rejects invalid images and never simulates a real photo without credentials", async () => {
+    const invalidImgRes = await request(`${baseUrl}/api/scans`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -101,7 +286,7 @@ describe("OhoMed API contracts", () => {
     });
     expect(invalidImgRes.status).toBe(400);
 
-    const validImgRes = await fetch(`${baseUrl}/api/scans`, {
+    const validImgRes = await request(`${baseUrl}/api/scans`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -111,15 +296,21 @@ describe("OhoMed API contracts", () => {
         locale: "en",
       }),
     });
-    expect(validImgRes.status).toBe(201);
-    const imgScan = (await validImgRes.json()) as {
+    expect(validImgRes.status).toBe(503);
+  });
+
+  it("transcribes demo voice answers offline", async () => {
+    const sample = await request(baseUrl + "/api/scans", {
+      method: "POST", body: JSON.stringify({ source:"sample", locale:"en", consentAccepted:true }),
+    });
+    const imgScan = (await sample.json()) as {
       scanId: string;
       status: string;
       question: { id: string; revision: number };
     };
     expect(imgScan.status).toBe("needs_clarification");
 
-    const voiceRes = await fetch(`${baseUrl}/api/scans/${imgScan.scanId}/voice-answer`, {
+    const voiceRes = await request(`${baseUrl}/api/scans/${imgScan.scanId}/voice-answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

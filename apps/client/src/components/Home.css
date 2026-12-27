@@ -1,0 +1,42 @@
+.oh-home {
+  width:min(100%,520px);margin:auto;display:flex;flex-direction:column;
+  min-height:min(100dvh,960px);color:#143e2c;
+  padding:max(env(safe-area-inset-top),14px) clamp(16px,5vw,24px) max(env(safe-area-inset-bottom),20px);
+}
+.oh-surface {background:radial-gradient(ellipse 95% 54% at 7% 8%,#c2eada,transparent),radial-gradient(ellipse 91% 45% at 98% 1%,#e5f1bc,transparent),#f8f8f3}
+.oh-home header {display:flex;align-items:center;gap:4px}
+.oh-home header>:first-child {margin-right:auto}
+.oh-home header button {background:none;color:#184b36;min-width:44px;min-height:44px;display:flex;justify-content:center;align-items:center}
+.oh-home header .lang-pill {background:#ffffff96;border:0;padding:0 14px;font-size:16px}
+.oh-home button:focus-visible {outline:3px solid #267db8;outline-offset:3px}
+.oh-welcome {flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:clamp(18px,5vh,52px) 0}
+.oh-welcome p {font-size:18px;color:#3b6754;font-weight:550}
+.oh-welcome h1 {margin:12px 0 0;font-size:clamp(30px,8.6vw,42px);font-weight:700;line-height:1.24;max-width:14em;text-wrap:balance}
+.oh-home:lang(en) h1 {letter-spacing:-.04em;max-width:10.8em}
+.oh-signal {display:flex;align-items:center;justify-content:center;gap:clamp(4px,1.35vw,7px);height:clamp(60px,11dvh,108px);margin-top:clamp(22px,5dvh,52px)}
+.oh-signal i {width:clamp(5px,1.5vw,8px);min-height:6px;background:linear-gradient(#51bd94,#116846);border-radius:30px}
+@media (prefers-reduced-motion:no-preference) {
+  .oh-signal i {animation:oh-pulse 1.38s ease-in-out alternate 4 both}
+  @keyframes oh-pulse {from {transform:scaleY(.52)} to {transform:scaleY(1)}}
+}
+.oh-home .home-scan-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.oh-home .home-mini-card {border-radius:25px;font-size:clamp(16px,4.6vw,21px);line-height:1.4;gap:8px;min-height:clamp(136px,21dvh,190px);padding:16px 6px;overflow-wrap:anywhere}
+.oh-home .home-mini-card svg {height:clamp(70px,11dvh,100px);max-width:90%}
+.oh-home .home-mini-card--prescription {background:#f9eacf;border-color:#eed9b4;color:#764815}
+.oh-actions .btn-amber-link {
+  width:100%;gap:10px;padding:10px 14px;margin-top:12px;min-height:54px;
+  background:#e4efe7;border-radius:18px;color:#1e6046;font-size:16px;line-height:1.4;
+}
+.oh-actions .btn-amber-link:active {background:#d6e7db}
+.oh-actions .btn-amber-link svg {flex:none}
+.oh-home .footer-note {
+  font-size:14px;line-height:1.5;color:#58685e;text-wrap:balance;
+  margin:clamp(18px,4dvh,38px) auto 0;
+}
+.oh-home [role=alert] {color:var(--danger);text-align:center}
+.oh-home dialog {position:fixed;inset:auto 0 0;margin:auto;width:min(100%,520px);max-width:100%;background:#fffefa;border:0;border-radius:26px 26px 0 0;color:inherit}
+.oh-home dialog::backdrop {background:#142b2266}
+.oh-home dialog>div {padding:16px 22px max(24px,env(safe-area-inset-bottom))}
+.oh-home dialog h2 {font-size:20px}
+.oh-home dialog>div>button {display:flex;align-items:center;gap:12px;width:100%;padding:16px 2px;text-align:left;font-size:17px;font-weight:600;background:none;color:var(--primary);border-top:1px solid #dde8de}
+@media(max-height:640px){.oh-welcome {padding:16px 0}.oh-signal {margin-top:15px}.oh-home .footer-note {margin-top:10px}}

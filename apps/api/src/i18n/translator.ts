@@ -1,4 +1,4 @@
-import { UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
+import { guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { sarvamClient } from "../sarvam/client.js";
 
 export const EN_UI_STRINGS = {
@@ -77,7 +77,18 @@ const uiCache = new Map<LocaleCode, UiDictionary>(
 );
 const textCache = new Map<string, string>();
 
-async function translateCachedWithStatus(
+const pending = new Map<string, Promise<{text:string;ok:boolean}>>();
+
+function translateCachedWithStatus(text: string, locale: LocaleCode) {
+  const key = JSON.stringify([locale,text]);
+  const prior = pending.get(key);
+  if (prior) return prior;
+  const job = translateOnce(text,locale).finally(() => pending.delete(key));
+  pending.set(key,job);
+  return job;
+}
+
+async function translateOnce(
   text: string,
   locale: LocaleCode
 ): Promise<{ text: string; ok: boolean }> {
@@ -93,6 +104,7 @@ async function translateCachedWithStatus(
       targetLocale: locale,
     });
     if (res.provider === "sarvam_translate") {
+      if (textCache.size >= 500) textCache.delete(textCache.keys().next().value!);
       textCache.set(key, res.translatedText);
       return { text: res.translatedText, ok: true };
     }
@@ -155,6 +167,11 @@ export async function localizeScanResponse(
 ): Promise<ScanStateResponse> {
   if (locale === "en") return scan;
 
+  if (scan.question?.id.startsWith("pack-")) {
+    const prompt = guidance[locale][scan.question.id === "pack-flip" ? "flip" : "closer"];
+    return { ...scan, question: { ...scan.question, prompt,
+      options: scan.question.options.map(option => ({ ...option, label: prompt })) } };
+  }
   const copy: ScanStateResponse = { ...scan };
   const tasks: Array<Promise<void>> = [];
 
@@ -213,3 +230,22 @@ export async function localizeScanResponse(
   return copy;
 }
 
+// Share the display's sentence translations, preserving the catalogue numbers
+// and ingredient names literally. Never speak a partially translated warning.
+export async function packNarration(scan: ScanStateResponse, locale: LocaleCode, section = "product") {
+  const {product, learn} = scan;
+  if (!product || !learn) throw new Error("Missing product");
+  const ui = UI_TRANSLATIONS[locale];
+  const ingredients = product.genericIngredients.map(g => g.name + " " + g.strength).join(", ");
+  if (section === "identity") return ui.medicineCardLabel + ". " + product.brandName + ".";
+  if (section === "ingredients") return ui.ingredient + ". " + ingredients + ".";
+  const facts = section === "uses" ? learn.commonUses :
+    section === "precautions" ? learn.precautions :
+    section === "side_effects" ? learn.sideEffects : [...learn.commonUses, ...learn.precautions];
+  const details = await Promise.all(facts.map(text => translateCachedWithStatus(text, locale)));
+  if (!details.length) throw new Error("No facts for section");
+  if (details.some(detail => !detail.ok || !detail.text.trim())) throw new Error("Translation unavailable");
+  if (section !== "product") return details.map(d => d.text).join(" ");
+  return [ui.medicineCardLabel + ". " + product.brandName + ".",
+    ui.ingredient + ". " + ingredients + ".", ...details.map(d => d.text)].join(" ");
+}

@@ -1,0 +1,40 @@
+{
+  "batch": "india-high-use-01",
+  "status": "batch_01_added",
+  "source": {
+    "name": "National List of Essential Medicines 2022",
+    "url": "https://cdsco.gov.in/opencms/resources/UploadCDSCOWeb/2018/UploadConsumer/nlem2022.pdf",
+    "reviewed": "2026-12-27"
+  },
+  "rule": "A queue item is not exposed to users until its printed strengths, formulation, brand mapping, safety text and source review are complete.",
+  "added": [
+    { "id": "losar-50", "brand": "Losar 50", "generic": "Losartan", "strength": "50 mg", "form": "Tablet" },
+    { "id": "repace-50", "brand": "Repace 50", "generic": "Losartan", "strength": "50 mg", "form": "Tablet" },
+    { "id": "actrapid-100", "brand": "Actrapid 100 IU/ml", "generic": "Human insulin", "strength": "100 IU/ml", "form": "Injection" },
+    { "id": "huminsulin-r-100", "brand": "Huminsulin R 100 IU/ml", "generic": "Human insulin", "strength": "100 IU/ml", "form": "Injection" },
+    { "id": "dolo-500", "brand": "Dolo 500", "generic": "Paracetamol", "strength": "500 mg", "form": "Tablet" },
+    { "id": "paracip-500", "brand": "ParaCIP 500", "generic": "Paracetamol", "strength": "500 mg", "form": "Tablet" },
+    { "id": "ibugesic-400", "brand": "IBUgesic 400", "generic": "Ibuprofen", "strength": "400 mg", "form": "Tablet" },
+    { "id": "ocid-20", "brand": "OCid 20", "generic": "Omeprazole", "strength": "20 mg", "form": "Capsule" },
+    { "id": "telsartan-40", "brand": "Telsartan 40", "generic": "Telmisartan", "strength": "40 mg", "form": "Tablet" },
+    { "id": "telartan-40", "brand": "Telartan 40", "generic": "Telmisartan", "strength": "40 mg", "form": "Tablet" },
+    { "id": "amlodac-5", "brand": "Amlodac 5", "generic": "Amlodipine", "strength": "5 mg", "form": "Tablet" },
+    { "id": "glycomet-500", "brand": "Glycomet 500", "generic": "Metformin", "strength": "500 mg", "form": "Tablet" },
+    { "id": "eltroxin-50", "brand": "Eltroxin 50", "generic": "Levothyroxine", "strength": "50 mcg", "form": "Tablet" },
+    { "id": "thyrox-50", "brand": "Thyrox 50", "generic": "Levothyroxine", "strength": "50 mcg", "form": "Tablet" }
+  ],
+  "candidates": [
+    { "generic": "Ibuprofen", "strengths": ["200 mg", "400 mg"], "forms": ["Tablet", "Oral liquid"], "priority": "high" },
+    { "generic": "Metformin", "strengths": ["500 mg", "850 mg", "1000 mg"], "forms": ["Tablet"], "priority": "high" },
+    { "generic": "Amlodipine", "strengths": ["2.5 mg", "5 mg", "10 mg"], "forms": ["Tablet"], "priority": "high" },
+    { "generic": "Losartan", "strengths": ["25 mg", "50 mg"], "forms": ["Tablet"], "priority": "high" },
+    { "generic": "Atorvastatin", "strengths": ["10 mg", "20 mg", "40 mg"], "forms": ["Tablet"], "priority": "high" },
+    { "generic": "Insulin human", "strengths": ["40 IU/mL", "100 IU/mL"], "forms": ["Injection"], "priority": "high" },
+    { "generic": "Amoxicillin", "strengths": ["250 mg", "500 mg"], "forms": ["Capsule", "Oral liquid"], "priority": "high" },
+    { "generic": "Cefixime", "strengths": ["100 mg", "200 mg"], "forms": ["Tablet", "Oral liquid"], "priority": "high" },
+    { "generic": "Cetirizine", "strengths": ["5 mg", "10 mg"], "forms": ["Tablet", "Oral liquid"], "priority": "medium" },
+    { "generic": "Omeprazole", "strengths": ["20 mg", "40 mg"], "forms": ["Capsule"], "priority": "medium" },
+    { "generic": "Salbutamol", "strengths": ["100 mcg/puff", "4 mg"], "forms": ["Inhaler", "Tablet"], "priority": "medium" },
+    { "generic": "Oral rehydration salts", "strengths": ["WHO formula"], "forms": ["Powder for oral solution"], "priority": "medium" }
+  ]
+}

@@ -223,6 +223,7 @@ export const FICTIONAL_SAMPLES: Record<string, FictionalSampleScenario> = {
 };
 
 export interface ExtractedPackFields {
+  barcodeProductId?: string;
   brandName?: string;
   strength?: string;
   formulation?: string;
@@ -233,6 +234,7 @@ export interface ExtractedPackFields {
   partialOrLoose?: boolean;
   frontSideOnly?: boolean;
   notMedicine?: boolean;
+  unclearSubject?: boolean;
   isPrescription?: boolean;
   prescriptionSummary?: string;
   visualClues?: string;
@@ -459,8 +461,16 @@ export function matchExtractedFieldsToCatalogue(
       `${extracted.ingredients?.join(" ") ?? ""} ${extracted.rawText ?? ""}`
     ).join(" ");
 
-  if (!brandNorm && (!extracted.ingredients || extracted.ingredients.length === 0)) {
-    return [];
+  // OCR often separates a brand, suffix and strength across lines. Match whole
+  // runs of tokens so "Pan" cannot match a substring of an unrelated word.
+  const words = extracted.rawText?.toLowerCase().match(/[a-z]+|[0-9]+/g) ?? [];
+  const printed = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    let run = "";
+    for (let j = i; j < Math.min(i + 5, words.length); j++) {
+      run += words[j];
+      if (run.length >= 4) printed.add(run);
+    }
   }
 
   const cleanedIngredients = (extracted.ingredients ?? [])
@@ -473,16 +483,14 @@ export function matchExtractedFieldsToCatalogue(
 
   for (const item of allItems) {
     const itemBrandNorm = normalizeText(item.product.brandName);
-    const aliasMatch =
-      item.aliases?.some((a) => {
-        const aNorm = normalizeText(a);
-        return aNorm.length > 0 && (aNorm.includes(brandNorm) || brandNorm.includes(aNorm));
-      }) ?? false;
-    const exactBrandMatch =
-      brandNorm.length > 0 && (itemBrandNorm === brandNorm || aliasMatch);
-    const partialBrandMatch =
-      brandNorm.length > 0 &&
-      (itemBrandNorm.includes(brandNorm) || brandNorm.includes(itemBrandNorm) || aliasMatch);
+    const aliases = (item.aliases ?? []).map(normalizeText).filter(Boolean);
+    const exactBrandMatch = brandNorm === itemBrandNorm || aliases.includes(brandNorm);
+    const printedBrand = printed.has(itemBrandNorm);
+    const printedAlias = aliases.some((alias) => printed.has(alias));
+    const partialBrandMatch = brandNorm.length >= 3 &&
+      [itemBrandNorm, ...aliases].some((name) =>
+        name.length >= 3 && (name.includes(brandNorm) || brandNorm.includes(name))
+      );
 
     let matchedIngCount = 0;
     for (const ingNorm of cleanedIngredients) {
@@ -493,14 +501,17 @@ export function matchExtractedFieldsToCatalogue(
       if (hit) matchedIngCount++;
     }
 
-    if (!partialBrandMatch && matchedIngCount === 0) continue;
+    if (!exactBrandMatch && !printedBrand && !printedAlias && !partialBrandMatch && matchedIngCount === 0) continue;
     if (rawStrength && !strengthsMatch(rawStrength, item.expectedStrength)) {
       continue;
     }
 
     let score = 0;
-    if (exactBrandMatch) score += 10;
+    if (brandNorm === itemBrandNorm) score += 16;
+    else if (printedBrand) score += 14;
+    else if (exactBrandMatch) score += 10;
     else if (partialBrandMatch) score += 6;
+    else if (printedAlias) score += 5;
     score += matchedIngCount * 3;
     if (rawStrength) score += 2;
     if (
