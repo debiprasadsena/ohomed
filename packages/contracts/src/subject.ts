@@ -26,7 +26,7 @@ const unclear: Record<LocaleCode,string> = {
 };
 
 // Never interpolate model output into a rejection, including spoken feedback.
-export function missingSubject(target: ScanTarget, locale: LocaleCode, scanId: string, revision: number, needsClarity = false): ScanStateResponse {
+export function missingSubject(target: ScanTarget, locale: LocaleCode, scanId: string, revision: number, needsClarity = false, detectedSubject?: ScanTarget): ScanStateResponse {
   const rx = target === "prescription";
   const ui = UI_TRANSLATIONS[locale];
   return {scanId, revision, status:"unresolved", uncertainty:{
@@ -34,5 +34,6 @@ export function missingSubject(target: ScanTarget, locale: LocaleCode, scanId: s
     explanation: needsClarity ? unclear[locale] : messages[locale][rx ? 1 : 0],
     nextUsefulAction: ui[rx ? "alignRxHint" : "alignPackHint"]!,
     offerPharmacistHelp:false,
+    ...(detectedSubject ? {detectedSubject} : {}),
   }};
 }

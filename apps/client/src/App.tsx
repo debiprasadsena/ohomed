@@ -200,7 +200,7 @@ export function App() {
     try { localStorage.setItem(SCAN_GUIDANCE_KEY, scanVoice ? "off" : "on"); }
     catch { /* Keep the choice for this session if storage is disabled. */ }
   }
-  const [wrongResult, setWrongResult] = useState<ScanTarget | null>(null);
+  const [wrongResult, setWrongResult] = useState<{target: ScanTarget; detectedSubject?: ScanTarget} | null>(null);
   const [wrongCamera, setWrongCamera] = useState(false);
   const [unclear, setUnclear] = useState(false);
   const [noDetail, setNoDetail] = useState(false);
@@ -214,16 +214,21 @@ export function App() {
     setNoDetail(false);
     setWrongResult(null);
   }
-  function requestNewView(target: ScanTarget, reason: "wrong_subject" | "unclear_subject", automaticFrame?: Uint8Array) {
+  function requestNewView(target: ScanTarget, reason: "wrong_subject" | "unclear_subject", automaticFrame?: Uint8Array, detectedSubject?: ScanTarget) {
     setNoDetail(false);
     setUnclear(reason === "unclear_subject");
     setCaptureHint(null);
     setPackReady(false);
+    if (detectedSubject) {
+      setWrongResult({target, detectedSubject});
+      setPhase("scan");
+      return;
+    }
     if (automaticFrame) {
       rejectedFrame.current = automaticFrame;
       setWrongCamera(true);
     } else {
-      setWrongResult(target);
+      setWrongResult({target});
       setCameraTarget(target);
       setPhase("scan");
     }
@@ -604,7 +609,7 @@ export function App() {
       if (scan.uncertainty?.reasonCode === "wrong_subject" || scan.uncertainty?.reasonCode === "unclear_subject") {
         setPreviewImageUri(previewImageUri);
         lastFrame.current = null;
-        requestNewView(scanMode ?? "pack", scan.uncertainty.reasonCode, params.automaticFrame);
+        requestNewView(scanMode ?? "pack", scan.uncertainty.reasonCode, params.automaticFrame, scan.uncertainty.detectedSubject);
         return;
       }
       clearRejection();
@@ -648,7 +653,7 @@ export function App() {
         prescriptionDataUrl: dataUrl,
       });
       if (updated.uncertainty?.reasonCode === "wrong_subject" || updated.uncertainty?.reasonCode === "unclear_subject") {
-        requestNewView("prescription", updated.uncertainty.reasonCode, automaticFrame);
+        requestNewView("prescription", updated.uncertainty.reasonCode, automaticFrame, updated.uncertainty.detectedSubject);
         return;
       }
       clearRejection();
@@ -1008,7 +1013,14 @@ export function App() {
   }
 
   if (phase === "scan" && wrongResult) {
-    return <SubjectFeedback autoSpeak={scanVoice} unclear={unclear} target={wrongResult} locale={locale} close={restartToHome} retry={() => {
+    return <SubjectFeedback autoSpeak={scanVoice} unclear={unclear} target={wrongResult.target} detectedSubject={wrongResult.detectedSubject} locale={locale} close={restartToHome}
+      switchTarget={target => {
+        clearRejection();
+        setCameraTarget(target);
+        setCameraError(null);
+        setScanFailed(false);
+        setPhase("camera");
+      }} retry={() => {
       clearRejection();
       setCameraError(null);
       setScanFailed(false);

@@ -4265,7 +4265,8 @@ var UncertaintyPanelSchema = external_exports.object({
   missingOrConflictingField: external_exports.string(),
   explanation: external_exports.string(),
   nextUsefulAction: external_exports.string(),
-  offerPharmacistHelp: external_exports.boolean()
+  offerPharmacistHelp: external_exports.boolean(),
+  detectedSubject: external_exports.enum(["pack", "prescription"]).optional()
 });
 var CreateScanRequestSchema = external_exports.object({
   source: InputSourceSchema,
@@ -5111,7 +5112,7 @@ var unclear = {
   gu: "\u0AB5\u0AA7\u0AC1 \u0AB8\u0ACD\u0AAA\u0AB7\u0ACD\u0A9F \u0AAB\u0ACB\u0A9F\u0ACB \u0A9C\u0ACB\u0A88\u0A8F.",
   pa: "\u0A39\u0A4B\u0A30 \u0A38\u0A3E\u0A2B\u0A3C \u0A2B\u0A3C\u0A4B\u0A1F\u0A4B \u0A1A\u0A3E\u0A39\u0A40\u0A26\u0A40 \u0A39\u0A48\u0964"
 };
-function missingSubject(target, locale, scanId, revision, needsClarity = false) {
+function missingSubject(target, locale, scanId, revision, needsClarity = false, detectedSubject) {
   const rx = target === "prescription";
   const ui = UI_TRANSLATIONS[locale];
   return { scanId, revision, status: "unresolved", uncertainty: {
@@ -5119,7 +5120,8 @@ function missingSubject(target, locale, scanId, revision, needsClarity = false) 
     missingOrConflictingField: target,
     explanation: needsClarity ? unclear[locale] : messages[locale][rx ? 1 : 0],
     nextUsefulAction: ui[rx ? "alignRxHint" : "alignPackHint"],
-    offerPharmacistHelp: false
+    offerPharmacistHelp: false,
+    ...detectedSubject ? { detectedSubject } : {}
   } };
 }
 
@@ -12367,13 +12369,15 @@ async function handleRequest(req, res) {
         const text = evidence.lines.join(isPack ? " " : "\n").trim();
         const fields = isPack ? recoverBrand({ ...rawFields, rawText: text }) : rawFields;
         const unclear2 = !!fields.unclearSubject || evidence.ambiguous;
+        const detectedSubject = isPack ? fields.isPrescription || hasPrescriptionEvidence(text) ? "prescription" : void 0 : !fields.isPrescription && Boolean(fields.brandName || fields.ingredients?.length || fields.strength || fields.formulation) ? "pack" : void 0;
         if (unclear2 || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
           sendJson(res, 200, missingSubject(
             isPack ? "pack" : "prescription",
             parsed.data.locale,
             randomUUID(),
             1,
-            unclear2 || !isPack && possiblePrescription(text)
+            unclear2 || !isPack && possiblePrescription(text),
+            detectedSubject
           ));
           return;
         }
@@ -12580,13 +12584,17 @@ async function handleRequest(req, res) {
           scanMode: "prescription"
         });
         const text = doc.extracted?.prescriptionSummary ?? "";
+        const detectedSubject = !doc.extracted?.isPrescription && Boolean(
+          doc.extracted?.brandName || doc.extracted?.ingredients?.length || doc.extracted?.strength || doc.extracted?.formulation
+        ) ? "pack" : void 0;
         if (!doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
           sendJson(res, 200, missingSubject(
             "prescription",
             session.locale,
             randomUUID(),
             1,
-            !!doc.extracted?.unclearSubject || possiblePrescription(text)
+            !!doc.extracted?.unclearSubject || possiblePrescription(text),
+            detectedSubject
           ));
           return;
         }

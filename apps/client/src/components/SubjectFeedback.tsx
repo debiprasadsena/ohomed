@@ -4,8 +4,9 @@ import { missingSubject, UI_TRANSLATIONS, type LocaleCode, type ScanTarget } fro
 import { apiClient } from "../lib/api";
 import { mediaPlayer } from "../lib/media";
 
-export function SubjectFeedback({target, locale, close, retry, unclear, autoSpeak}: {
-  autoSpeak: boolean; unclear: boolean; target: ScanTarget; locale: LocaleCode; close: () => void; retry: () => void;
+export function SubjectFeedback({target, detectedSubject, locale, close, retry, switchTarget, unclear, autoSpeak}: {
+  autoSpeak: boolean; unclear: boolean; target: ScanTarget; detectedSubject?: ScanTarget; locale: LocaleCode;
+  close: () => void; retry: () => void; switchTarget?: (target: ScanTarget) => void;
 }) {
   const t = UI_TRANSLATIONS[locale];
   const reason = missingSubject(target,locale,"",1,unclear).uncertainty!;
@@ -34,6 +35,9 @@ export function SubjectFeedback({target, locale, close, retry, unclear, autoSpea
         {speaking ? t.stopSpeaking : t.listen}
       </button>
       <div className="scan-actions">
+        {detectedSubject && switchTarget && <button className="btn-primary" onClick={() => switchTarget(detectedSubject)}>
+          {detectedSubject === "pack" ? t.rescanMedicine : t.rescanPrescription}
+        </button>}
         <button className="btn-primary" onClick={retry}><Camera size={20}/>
           {target === "pack" ? t.rescanMedicine : t.rescanPrescription}
         </button>

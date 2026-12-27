@@ -71,6 +71,39 @@ describe("OhoMed API contracts", () => {
       expect(scan.documentText).toBeUndefined();
     } finally {parse.mockRestore(); vi.unstubAllEnvs();}
   });
+  it("identifies a prescription submitted to the medicine scanner", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument").mockResolvedValue({
+      provider: "sarvam_doc_ai", lines: [],
+      extracted: {isPrescription: true, rawText: "Rx\nTab Naxdom 500\n1-0-1", prescriptionSummary: "Rx\nTab Naxdom 500\n1-0-1", evidenceLineIds: []},
+    });
+    try {
+      const res = await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "pack", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })});
+      expect(await res.json()).toMatchObject({status: "unresolved", uncertainty: {
+        reasonCode: "wrong_subject", detectedSubject: "prescription",
+      }});
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
+  it("identifies a medicine submitted to the prescription scanner", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument").mockResolvedValue({
+      provider: "sarvam_doc_ai", lines: [],
+      extracted: {isPrescription: false, brandName: "Naxdom 500", formulation: "Tablet",
+        ingredients: ["Naproxen 500 mg", "Domperidone 10 mg"], rawText: "Naxdom 500 Tablet Naproxen 500 mg Domperidone 10 mg", evidenceLineIds: []},
+    });
+    try {
+      const res = await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "prescription", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })});
+      expect(await res.json()).toMatchObject({status: "unresolved", uncertainty: {
+        reasonCode: "wrong_subject", detectedSubject: "pack",
+      }});
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
   it("answers scan questions without authorizing private document playback",async () => {
     vi.stubEnv("SARVAM_API_KEY","offline-test");
     const prescriptionSummary = "City Hospital\nPatient: Demo Person\nRx\nTab Naxdom 500\nTests: CBC\nAdvice: Rest\nPhone: 9999999999";

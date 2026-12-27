@@ -107,6 +107,7 @@ export const UncertaintyPanelSchema = z.object({
   explanation: z.string(),
   nextUsefulAction: z.string(),
   offerPharmacistHelp: z.boolean(),
+  detectedSubject: z.enum(["pack", "prescription"]).optional(),
 });
 export type UncertaintyPanel = z.infer<typeof UncertaintyPanelSchema>;
 
