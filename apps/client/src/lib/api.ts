@@ -65,8 +65,8 @@ function captureSessionToken(scan: ScanStateResponse): ScanStateResponse {
 }
 
 export const apiClient = {
-  async speakMissing(target: ScanTarget, locale: LocaleCode, unclear: boolean) {
-    const reason = missingSubject(target,locale,"",1,unclear).uncertainty!;
+  async speakMissing(target: ScanTarget, locale: LocaleCode, unclear: boolean, detectedSubject?: ScanTarget) {
+    const reason = missingSubject(target,locale,"",1,unclear,detectedSubject).uncertainty!;
     const text = reason.explanation + " " + reason.nextUsefulAction;
     try {
       await mediaPlayer.play(async signal => {
@@ -79,7 +79,7 @@ export const apiClient = {
               {headers:{"Content-Type":"audio/mpeg"}});
           }
         } catch { signal.throwIfAborted(); }
-        const prompt = target === "pack" ? "alignPackHint" : "alignRxHint";
+        const prompt = (detectedSubject ?? target) === "pack" ? "alignPackHint" : "alignRxHint";
         return fetch(`/prompts/${locale}-${prompt}.mp3`, {signal});
       });
     } catch { /* The same guidance remains visible if audio is blocked. */ }

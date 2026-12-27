@@ -220,6 +220,7 @@ export function App() {
     setCaptureHint(null);
     setPackReady(false);
     if (detectedSubject) {
+      setCameraTarget(target);
       setWrongResult({target, detectedSubject});
       setPhase("scan");
       return;
@@ -1015,11 +1016,8 @@ export function App() {
   if (phase === "scan" && wrongResult) {
     return <SubjectFeedback autoSpeak={scanVoice} unclear={unclear} target={wrongResult.target} detectedSubject={wrongResult.detectedSubject} locale={locale} close={restartToHome}
       switchTarget={target => {
-        clearRejection();
+        restartScan("camera");
         setCameraTarget(target);
-        setCameraError(null);
-        setScanFailed(false);
-        setPhase("camera");
       }} retry={() => {
       clearRejection();
       setCameraError(null);

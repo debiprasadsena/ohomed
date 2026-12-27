@@ -225,11 +225,11 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         const fields = isPack ? recoverBrand({...rawFields, rawText:text}) : rawFields;
         const unclear = !!fields.unclearSubject || evidence.ambiguous;
         // Never sign or append a rejected view to a valid scan.
-        const detectedSubject = isPack
-          ? (fields.isPrescription || hasPrescriptionEvidence(text) ? "prescription" as const : undefined)
+        const detectedSubject = unclear ? undefined : doc.detectedSubject ?? (isPack
+          ? (fields.isPrescription ? "prescription" as const : undefined)
           : (!fields.isPrescription && Boolean(fields.brandName || fields.ingredients?.length || fields.strength || fields.formulation)
-              ? "pack" as const : undefined);
-        if (unclear || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
+              ? "pack" as const : undefined));
+        if (detectedSubject || unclear || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
           sendJson(res,200,missingSubject(isPack ? "pack" : "prescription",parsed.data.locale,randomUUID(),1,
             unclear || (!isPack && possiblePrescription(text)), detectedSubject));
           return;
@@ -439,10 +439,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           mode:"mixed", scanMode:"prescription",
         });
         const text = doc.extracted?.prescriptionSummary ?? "";
-        const detectedSubject = !doc.extracted?.isPrescription && Boolean(
+        const detectedSubject = doc.detectedSubject ?? (!doc.extracted?.isPrescription && Boolean(
           doc.extracted?.brandName || doc.extracted?.ingredients?.length || doc.extracted?.strength || doc.extracted?.formulation
-        ) ? "pack" as const : undefined;
-        if (!doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
+        ) ? "pack" as const : undefined);
+        if (detectedSubject || !doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
           sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,
             !!doc.extracted?.unclearSubject || possiblePrescription(text), detectedSubject));
           return;

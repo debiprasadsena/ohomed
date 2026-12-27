@@ -46,6 +46,48 @@ describe("Sarvam request contracts with simulated responses", () => {
     vi.unstubAllEnvs();
   });
   const photo = { imageBase64:"AA==",mimeType:"image/jpeg",locale:"en",mode:"mixed",scanMode:"prescription" } as const;
+  it.each(["", "Naxdom 500", "Rx Paracetamol 500 mg", "Foil"])(
+    "checks the actual photo before dismissing sparse OCR: %s", async text => {
+      http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+        .mockResolvedValueOnce(Response.json({status:"completed"}))
+        .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text}]}]})))
+        .mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"subject":"pack"}'}}]}));
+      const doc = await sarvamClient.parseDocument(photo);
+      expect(doc).toMatchObject({detectedSubject:"pack",lines:[],extracted:{isPrescription:false}});
+      expect(doc.extracted?.prescriptionSummary).toBeUndefined();
+      expect(http.mock.calls[3]?.[1]?.body).toContain("data:image/jpeg;base64,AA==");
+    });
+  it.each(["Rx\nTab Dolo 650 mg 1-0-1", "Dolo 650\nBatch No. 42"])(
+    "resolves clear evidence without a second call: %s", async text => {
+      http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+        .mockResolvedValueOnce(Response.json({status:"completed"}))
+        .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text}]}]})));
+      const doc = await sarvamClient.parseDocument(photo);
+      expect(doc.extracted?.isPrescription).toBe(text.startsWith("Rx"));
+      expect(http).toHaveBeenCalledTimes(3);
+    });
+  it("keeps only the switch hint for a prescription in pack mode", async () => {
+    http.mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+      isPrescription:true, lines:["Patient: Private", "Rx", "Tab Naxdom 500"],
+    })}}]}));
+    const doc = await sarvamClient.parseDocument({...photo,scanMode:"pack"});
+    expect(doc).toMatchObject({detectedSubject:"prescription",lines:[]});
+    expect(JSON.stringify(doc)).not.toContain("Private");
+  });
+  it.each(["Rx Naxdom 500 Tablets Naproxen 500 mg Batch 123", "Dolo 650 Tablets Paracetamol 650 mg"])(
+    "recognizes packaging in Document AI output %s", async text => {
+      http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+        .mockResolvedValueOnce(Response.json({status:"completed"}))
+        .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text}]}]})));
+      const doc = await sarvamClient.parseDocument(photo);
+      expect(doc).toMatchObject({detectedSubject:"pack",lines:[]});
+      expect(doc.extracted?.prescriptionSummary).toBeUndefined();
+    });
+  it("preserves the pack hint from the prescription fallback", async () => {
+    http.mockResolvedValueOnce(new Response(null,{status:503})).mockResolvedValueOnce(
+      Response.json({choices:[{message:{content:'{"detectedSubject":"pack","lines":[]}'}}]}));
+    expect(await sarvamClient.parseDocument(photo)).toMatchObject({detectedSubject:"pack",lines:[]});
+  });
   it.each([
     ["A man wearing a blue shirt and glasses",false],
     ["Shopping list: rice, soap",false],

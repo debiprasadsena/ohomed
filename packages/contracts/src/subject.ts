@@ -25,15 +25,39 @@ const unclear: Record<LocaleCode,string> = {
   gu:"વધુ સ્પષ્ટ ફોટો જોઈએ.", pa:"ਹੋਰ ਸਾਫ਼ ਫ਼ੋਟੋ ਚਾਹੀਦੀ ਹੈ।",
 };
 
+const detected: Record<LocaleCode, [string,string]> = {
+  en:["This looks like a medicine pack.", "This looks like a prescription."],
+  hi:["यह दवा का पैक लगता है।","यह डॉक्टर की पर्ची लगती है।"],
+  or:["ଏହା ଔଷଧ ପ୍ୟାକେଟ୍ ଭଳି ଲାଗୁଛି।","ଏହା ଡାକ୍ତରଙ୍କ ପ୍ରେସକ୍ରିପ୍ସନ୍ ଭଳି ଲାଗୁଛି।"],
+  ml:["ഇത് മരുന്നിന്റെ പാക്കറ്റ് പോലെ തോന്നുന്നു.","ഇത് കുറിപ്പടി പോലെ തോന്നുന്നു."],
+  kn:["ಇದು ಔಷಧದ ಪ್ಯಾಕೆಟ್‌ನಂತಿದೆ.","ಇದು ವೈದ್ಯರ ಚೀಟಿಯಂತಿದೆ."],
+  te:["ఇది మందుల ప్యాకెట్‌లా ఉంది.","ఇది డాక్టర్ చీటీలా ఉంది."],
+  ta:["இது மருந்துப் பொதி போல் தெரிகிறது.","இது மருந்துச் சீட்டு போல் தெரிகிறது."],
+  mr:["हे औषधाचे पाकीट दिसते.","ही डॉक्टरांची चिठ्ठी दिसते."],
+  bn:["এটি ওষুধের প্যাকেট মনে হচ্ছে।","এটি ডাক্তারের প্রেসক্রিপশন মনে হচ্ছে।"],
+  gu:["આ દવાનું પેકેટ લાગે છે.","આ ડૉક્ટરની ચિઠ્ઠી લાગે છે."],
+  pa:["ਇਹ ਦਵਾਈ ਦਾ ਪੈਕਟ ਲੱਗਦਾ ਹੈ।","ਇਹ ਡਾਕਟਰ ਦੀ ਪਰਚੀ ਲੱਗਦੀ ਹੈ।"],
+};
+
 // Never interpolate model output into a rejection, including spoken feedback.
 export function missingSubject(target: ScanTarget, locale: LocaleCode, scanId: string, revision: number, needsClarity = false, detectedSubject?: ScanTarget): ScanStateResponse {
   const rx = target === "prescription";
   const ui = UI_TRANSLATIONS[locale];
+  if (detectedSubject && detectedSubject !== target && !needsClarity) {
+    const pack = detectedSubject === "pack";
+    return {scanId, revision, status:"unresolved", uncertainty:{
+      reasonCode:"wrong_subject", missingOrConflictingField:target, detectedSubject,
+      explanation:detected[locale][pack ? 0 : 1],
+      nextUsefulAction:locale === "en" ? (pack ? "Switch to Medicine" : "Switch to Prescription")
+        : ui[pack ? "storyStepMedicine" : "storyStepPrescription"]!,
+      offerPharmacistHelp:false,
+    }};
+  }
   return {scanId, revision, status:"unresolved", uncertainty:{
     reasonCode:needsClarity ? "unclear_subject" : "wrong_subject", missingOrConflictingField:target,
     explanation: needsClarity ? unclear[locale] : messages[locale][rx ? 1 : 0],
     nextUsefulAction: ui[rx ? "alignRxHint" : "alignPackHint"]!,
     offerPharmacistHelp:false,
-    ...(detectedSubject ? {detectedSubject} : {}),
+
   }};
 }

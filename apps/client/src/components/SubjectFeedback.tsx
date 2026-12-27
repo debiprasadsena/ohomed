@@ -9,7 +9,7 @@ export function SubjectFeedback({target, detectedSubject, locale, close, retry, 
   close: () => void; retry: () => void; switchTarget?: (target: ScanTarget) => void;
 }) {
   const t = UI_TRANSLATIONS[locale];
-  const reason = missingSubject(target,locale,"",1,unclear).uncertainty!;
+  const reason = missingSubject(target,locale,"",1,unclear,detectedSubject).uncertainty!;
   const [speaking, setSpeaking] = useState(false);
   const [replay, setReplay] = useState(0);
   useEffect(() => {
@@ -18,17 +18,17 @@ export function SubjectFeedback({target, detectedSubject, locale, close, retry, 
     queueMicrotask(() => {
       if (!current || document.hidden) return;
       setSpeaking(true);
-      void apiClient.speakMissing(target,locale,unclear).finally(() => { if (current) setSpeaking(false); });
+      void apiClient.speakMissing(target,locale,unclear,detectedSubject).finally(() => { if (current) setSpeaking(false); });
     });
     return () => { current = false; mediaPlayer.stop(); };
-  }, [target,locale,replay,unclear,autoSpeak]);
+  }, [target,locale,replay,unclear,autoSpeak,detectedSubject]);
   return <div className="sage-mesh" lang={locale}>
     <main className="scan-stage scan-retry">
       <button className="scan-close" aria-label={t.closeBtn} onClick={close}><X/></button>
-      <div className="scan-subject">{target === "pack" ? <Pill size={46}/> : <FileText size={46}/>}</div>
+      <div className="scan-subject">{(detectedSubject ?? target) === "pack" ? <Pill size={46}/> : <FileText size={46}/>}</div>
       <div role="status">
         <h1>{reason.explanation}</h1>
-        <p>{reason.nextUsefulAction}</p>
+        {!detectedSubject && <p>{reason.nextUsefulAction}</p>}
       </div>
       <button className="scan-listen" onClick={() => speaking ? mediaPlayer.stop() : setReplay(n => n+1)}>
         {speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={20}/>}
@@ -36,9 +36,9 @@ export function SubjectFeedback({target, detectedSubject, locale, close, retry, 
       </button>
       <div className="scan-actions">
         {detectedSubject && switchTarget && <button className="btn-primary" onClick={() => switchTarget(detectedSubject)}>
-          {detectedSubject === "pack" ? t.rescanMedicine : t.rescanPrescription}
+          {reason.nextUsefulAction}
         </button>}
-        <button className="btn-primary" onClick={retry}><Camera size={20}/>
+        <button className={detectedSubject ? "scan-listen" : "btn-primary"} onClick={retry}><Camera size={20}/>
           {target === "pack" ? t.rescanMedicine : t.rescanPrescription}
         </button>
       </div>
