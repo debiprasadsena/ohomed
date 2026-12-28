@@ -366,6 +366,17 @@ button {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
+:is(.oh-home, .voice-hero) header .lang-pill {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  min-height: 44px;
+  padding: 0 6px;
+  gap: 5px;
+  color: #214c39;
+  font-size: 14px;
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;

@@ -80,6 +80,20 @@ export function printRegion(luma: Uint8Array, width: number, previous?: Uint8Arr
 // Look for separate lines of narrow ink strokes on a continuous light surface.
 // A face or a single high-contrast edge alone is insufficient. This is only
 // a framing check. The server still verifies prescription evidence.
+// Score the central writing area, ignoring the heading, outer edges and isolated strong borders.
+export function writingDetail(luma: Uint8Array, width: number) {
+  const height = luma.length / width;
+  let score = 0;
+  for (let y = Math.ceil(height*.22); y < Math.floor(height*.9); y++) {
+    for (let x = Math.ceil(width*.15); x < Math.floor(width*.85); x++) {
+      const i = y*width + x;
+      const contrast = 4*luma[i]! - luma[i-1]! - luma[i+1]! - luma[i-width]! - luma[i+width]!;
+      score += Math.min(80, Math.abs(contrast));
+    }
+  }
+  return score;
+}
+
 export function hasWrittenPage(pixels: Uint8ClampedArray, width: number, portrait = false) {
   const height = pixels.length / (4 * width);
   const span = Math.floor(width * 0.5);

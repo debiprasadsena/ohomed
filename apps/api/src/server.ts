@@ -1,4 +1,4 @@
-import { speechClip } from "./speech.js";
+import { speechClip, turnSpeech } from "./speech.js";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
@@ -8,7 +8,7 @@ try {
   // .env is optional in CI/production where env vars are injected directly
 }
 import {
-  readGtin, missingSubject,
+  readGtin, missingSubject, prescriptionHeading, UI_TRANSLATIONS,
   AttachPrescriptionRequestSchema,
   CreateScanRequestSchema,
   LocaleCodeSchema,
@@ -22,8 +22,8 @@ import {
 import { prescriptionSections, hasPrescriptionEvidence, possiblePrescription, splitEvidence, recoverBrand, unrelatedPack, REAL_BRANDS, FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
 import { getLocalizedUiStrings, localizeScanResponse, warmAllLocales } from "./i18n/translator.js";
 import { parseAndValidateImageDataUrl } from "./media/validate.js";
-import { getSarvamStatus, sarvamClient } from "./sarvam/client.js";
-import { createSession, getSession, revokeSession, signSessionToken, verifySessionToken, type StoredScanSession } from "./store.js";
+import { getSarvamStatus, sarvamClient, type RxTrace } from "./sarvam/client.js";
+import { createSession, createVoiceTurn, getSession, getVoiceTurn, revokeSession, signSessionToken, verifySessionToken, type StoredScanSession } from "./store.js";
 
 // Only trust catalogue IDs from the operator's reviewed GTIN mapping.
 const barcodeIndex = new Map<string,string>();
@@ -32,6 +32,23 @@ for (const [raw,id] of Object.entries(JSON.parse(process.env.OHOMED_GTIN_MAP ?? 
   if (!code || typeof id !== "string" || REAL_BRANDS[id]?.labelStatus !== "current" ||
       barcodeIndex.has(code)) throw new Error("Invalid or duplicate GTIN mapping");
   barcodeIndex.set(code,id);
+}
+
+// Test-only response metrics. Never include provider payloads or session identifiers.
+function rxTrace(res: ServerResponse): RxTrace | undefined {
+  if (process.env.OHOMED_RX_TRIAL !== "1") return;
+  const started = performance.now();
+  return (stage,count) => {
+    const elapsed = Math.round(performance.now() - started);
+    const detail = count === undefined ? "" : ';desc="' + count + '"';
+    res.appendHeader("Server-Timing", "rx-" + stage + ";dur=" + elapsed + detail);
+  };
+}
+
+function documentIntent(text:string) {
+  if (/^(?:(?:which|what) (?:lab )?tests (?:are listed|are there)|list (?:the )?(?:lab )?tests)(?: after (?:three|3) months)?$/.test(text)) return "test";
+  if (/^(?:read|list|show) (?:the )?medicines$/.test(text)) return "medicine";
+  if (/^(?:read|list|show) (?:the )?instructions$/.test(text)) return "care";
 }
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -212,7 +229,9 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           sendError(res, 503, "INVALID_INPUT", "Image reading is unavailable. Try a demo sample.");
           return;
         }
+        const trace = isPack ? undefined : rxTrace(res);
         const doc = await sarvamClient.parseDocument({
+          trace,
           imageBase64: validated.base64,
           mimeType: validated.mimeType,
           locale: parsed.data.locale,
@@ -230,6 +249,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           : (!fields.isPrescription && Boolean(fields.brandName || fields.ingredients?.length || fields.strength || fields.formulation)
               ? "pack" as const : undefined));
         if (detectedSubject || unclear || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
+          trace?.(detectedSubject ? "wrong-subject" : evidence.ambiguous ? "ambiguous" : "rejected");
           sendJson(res,200,missingSubject(isPack ? "pack" : "prescription",parsed.data.locale,randomUUID(),1,
             unclear || (!isPack && possiblePrescription(text)), detectedSubject));
           return;
@@ -239,6 +259,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           extractedPack = {...fields, rawText:text, barcodeProductId:code ? barcodeIndex.get(code) : undefined};
         } else {
           documentSections = prescriptionSections(text);
+          trace?.(documentSections.length ? "sections" : "no-sections",documentSections.length);
+          trace?.("retained-lines",documentSections.reduce((n,s)=>n+s.lines.length,0));
           if (!documentSections.length) {
             sendJson(res,200,missingSubject("prescription",parsed.data.locale,randomUUID(),1,true));
             return;
@@ -370,30 +392,82 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       const documentQuestion = parsed.data.questionId === "ask-document";
       const followUp = parsed.data.questionId === "ask-product";
       const current = evaluateScan(session);
-      if (documentQuestion && (!current.documentText || !getSarvamStatus().liveEnabled)) {
+      if (documentQuestion && (!current.documentText || (!parsed.data.choice && !getSarvamStatus().liveEnabled))) {
         sendError(res,400,"INVALID_INPUT","Scan a prescription first.");
         return;
       }
-      if (followUp && (!session.packViews || !current.product || !getSarvamStatus().liveEnabled)) {
+      if (followUp && (!current.product || current.documentText || (!parsed.data.choice && (!session.packViews || !getSarvamStatus().liveEnabled)))) {
         sendError(res, 400, "INVALID_INPUT", "Scan a labelled product first.");
         return;
       }
-      const transcription = await sarvamClient.transcribeSpeech({
+      const {choice,locale,previousTurnId} = parsed.data;
+      const documentChoice = choice && ["medicine","test","care","unclear"].includes(choice);
+      if (choice && ((!documentQuestion && !followUp) || documentQuestion !== documentChoice)) {
+        sendError(res,400,"INVALID_INPUT","Invalid scan topic.");
+        return;
+      }
+      const transcription = choice ? {transcript:"",provider:"mock",needsConfirmation:false} :
+        await sarvamClient.transcribeSpeech({
         keyterms: followUp && current.product ? [
           current.product.brandName, ...current.product.genericIngredients.map(i => i.name),
         ] : undefined,
-        audioBase64: parsed.data.audioBase64,
+        audioBase64: parsed.data.audioBase64!,
         locale: parsed.data.locale,
       });
       if (followUp || documentQuestion) {
-        const intent = transcription.needsConfirmation ? "clarify" :
-          await sarvamClient.classifyQuestion(transcription.transcript, documentQuestion, parsed.data.previousTopic);
+        const previous = previousTurnId && getVoiceTurn(previousTurnId);
+        const prior = previous && previous.scanId === session.scanId && previous.revision === session.revision &&
+          previous.locale === locale && previous.private === documentQuestion ? previous : undefined;
+        const words = transcription.transcript.trim().toLowerCase().replace(/[?.!]+$/, "");
+        if (!choice && !transcription.needsConfirmation && prior && /^(?:repeat(?: that)?|again|say that again|what did you say)$/.test(words)) {
+          sendJson(res,200,{...transcription,topic:"clarify",answer:prior.text,turnId:previousTurnId});
+          return;
+        }
+        let classified: Awaited<ReturnType<typeof sarvamClient.classifyQuestion>> | undefined;
+        if (documentQuestion && !transcription.needsConfirmation) {
+          const ordinal = words.match(/^(?:what about |which is |the )?(?:the )?(first|second|third|fourth) (?:one|test)$/)?.[1];
+          const direct = choice ?? (locale === "en" ? documentIntent(words) : undefined);
+          if (!direct && !(ordinal && locale === "en")) {
+            classified = await sarvamClient.classifyQuestion(transcription.transcript,true,parsed.data.previousTopic);
+          }
+          const kind = direct ?? classified;
+          const lines = current.documentSections?.find(section=>section.kind===kind)?.lines ?? [];
+          let items:string[]|undefined;
+          let answer:string|undefined;
+          if (ordinal && locale === "en") {
+            const index = ["first","second","third","fourth"].indexOf(ordinal);
+            const item = prior?.items?.[index];
+            answer = item ? "The "+ordinal+" listed test is "+item+"." : "I do not have that item. Which test do you mean?";
+            items = prior?.items;
+          } else if (kind === "test" || kind === "medicine" || kind === "care") {
+            const heading = prescriptionHeading(locale,kind);
+            if (kind === "test") {
+              // Only separate unambiguous test abbreviations for ordinal references.
+              const names = lines.flatMap(line=>line.split(/[,;]/).map(name=>name.trim()));
+              if (names.every(name=>/^[A-Z][A-Z0-9]{1,9}$/.test(name) || /^after \d+ months?$/i.test(name)))
+                items = names.filter(name=>/^[A-Z][A-Z0-9]{1,9}$/.test(name));
+            }
+            const timing = locale === "en" && !choice && words.includes("after");
+            answer = lines.length ? heading + "\n" + (timing && items?.length ? items : lines).join("\n") +
+              (timing ? "\nI can’t confirm when these tests are due." : "") :
+              heading + " · " + UI_TRANSLATIONS[locale].cannotConfirm;
+          }
+          if (answer) {
+            const turnId=createVoiceTurn({scanId:session.scanId,revision:session.revision,locale,text:answer,private:true,items});
+            sendJson(res,200,{...transcription,topic:"clarify",answer,turnId});
+            return;
+          }
+        }
+        const intent = choice === "unclear" ? "precautions" :
+          choice === "uses" || choice === "ingredients" || choice === "precautions" || choice === "side_effects" ? choice :
+          transcription.needsConfirmation ? "clarify" :
+          classified ?? await sarvamClient.classifyQuestion(transcription.transcript, documentQuestion, parsed.data.previousTopic);
         if (documentQuestion && intent === "read") {
           // Voice recognition never grants permission to speak private text.
           sendJson(res,200,{...transcription,showDocument:true});
           return;
         }
-        const topic = intent === "read" ? "clarify" : intent;
+        const topic = intent === "read" || intent === "medicine" || intent === "test" || intent === "care" ? "clarify" : intent;
         const request: PlaybackRequest = { scanId:session.scanId, speed:"normal", section:topic,
           locale:parsed.data.locale };
         const playback = evaluatePlayback(current, request);
@@ -402,9 +476,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           return;
         }
         const clip = speechClip(playback.textToSpeak, request, true,
-          session.packViews && ["uses","precautions","side_effects"].includes(topic) ? current : undefined);
+          session.packViews && ["uses","ingredients","precautions","side_effects"].includes(topic) ? current : undefined);
         await clip.translated;
-        sendJson(res,200,{...transcription,topic,answer:clip.narration});
+        const turnId = clip.narration ? createVoiceTurn({scanId:session.scanId,revision:session.revision,locale:parsed.data.locale,text:clip.narration,private:documentQuestion}) : undefined;
+        sendJson(res,200,{...transcription,topic,answer:clip.narration,turnId});
         return;
       }
       sendJson(res, 200, transcription);
@@ -444,7 +519,9 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           );
           return;
         }
+        const trace = rxTrace(res);
         const doc = await sarvamClient.parseDocument({
+          trace,
           imageBase64:validated.base64, mimeType:validated.mimeType, locale:session.locale,
           mode:"mixed", scanMode:"prescription",
         });
@@ -453,11 +530,14 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           doc.extracted?.brandName || doc.extracted?.ingredients?.length || doc.extracted?.strength || doc.extracted?.formulation
         ) ? "pack" as const : undefined);
         if (detectedSubject || !doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
+          trace?.(detectedSubject ? "wrong-subject" : "rejected");
           sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,
             !!doc.extracted?.unclearSubject || possiblePrescription(text), detectedSubject));
           return;
         }
         const sections = prescriptionSections(text);
+        trace?.(sections.length ? "sections" : "no-sections",sections.length);
+        trace?.("retained-lines",sections.reduce((n,s)=>n+s.lines.length,0));
         if (!sections.length) {
           sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,true));
           return;
@@ -510,6 +590,22 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
       const current = evaluateScan(session);
+      if (parsed.data.turnId) {
+        const turn = getVoiceTurn(parsed.data.turnId);
+        if (!turn || turn.scanId !== session.scanId || turn.revision !== session.revision || turn.locale !== parsed.data.locale) {
+          sendError(res,409,"STALE_REVISION","This answer is no longer current.");
+          return;
+        }
+        if (turn.private && !parsed.data.confirmedPrivatePlayback) {
+          sendError(res,403,"PLAYBACK_BLOCKED","Private playback needs confirmation.");
+          return;
+        }
+        const exact = turnSpeech(turn.text,parsed.data,!turn.private);
+        if (parsed.data.stream) { await exact.send(res); return; }
+        while (!exact.done) await exact.changed;
+        sendJson(res,200,{allowed:!exact.failed,locale:parsed.data.locale,textToSpeak:turn.text,revision:session.revision});
+        return;
+      }
       const playback = evaluatePlayback(current, parsed.data);
       if (playback.allowed && playback.textToSpeak) {
         // These answers are fixed help messages. Document text itself stays private.

@@ -13,6 +13,7 @@ coverage/
 private/
 uploads/
 scratch/
+/VOICE_AGENT_PLAN.md
 docs/*
 !docs/DEVELOPER_GUIDE.md
 !docs/assets/

@@ -9,6 +9,11 @@ const condition = /^(?:if\b|unless\b|except\b|only\b|do not\b|stop\b|hold\b|avoi
 const standaloneQualifier = /^(?:do not(?: take| use)?|don't(?: take| use)?|stop|avoid|hold|withhold|discontinue|never take|skip|only if .+[:,]|if .+[:,])\s*[:\-]?$/i;
 const review = /^(?:follow[ -]?up|review|revisit|return|contact|visit|go to|seek)\b/i;
 const nonOrder = /^(?:dates?|time|diagnosis|complaints?|history|vitals?|bp|pulse|weight|height|temperature|ref(?:erred)? by|bill|id|results?|reference range|findings?|notes?)\s*[:|–-]/i;
+const dateToken = /\b(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4})\b/giu;
+
+function cleanTestLine(line: string): string {
+  return line.replace(dateToken, "").replace(/\s{2,}/g, " ").replace(/\s*[-–—,:|]\s*$/, "").trim();
+}
 
 // Select whole OCR lines, keeping their order and qualifiers. A new page or
 // administrative block ends the previous context. Never synthesize a dose.
@@ -47,7 +52,10 @@ export function prescriptionSections(text: string): PrescriptionSection[] {
       (schedule.test(line) || schedule.test(lines[index+1] ?? ""))) kind = "medicine";
     else if (careLine.test(line)) kind = "care";
     else if (context && (direction.test(line) || schedule.test(line))) kind = context;
-    else if (context && (title || !current) && /\p{L}/u.test(line)) kind = context;
+    // A section heading may introduce its first line, but once a section has
+    // started, do not absorb arbitrary OCR text into it. Unclassified lines
+    // are intentionally omitted from the user-facing prescription summary.
+    else if (context && !current && /\p{L}/u.test(line)) kind = context;
     else if (context === "test" && /^(?:\d+[.)]\s*)?[A-Z0-9]{2,8}(?:[ ,+/]+[A-Z0-9]{2,8})*$/.test(line)) kind = "test";
     else if (schedule.test(line) && /\p{L}{3}/u.test(line)) kind = "medicine";
     if (!kind) {
@@ -58,9 +66,21 @@ export function prescriptionSections(text: string): PrescriptionSection[] {
       current = {kind, lines:[]};
       sections.push(current);
     }
-    current.lines.push(...pending, line);
+    const cleanLine = kind === "test" ? cleanTestLine(line) : line;
+    const cleanPending = kind === "test" ? pending.map(cleanTestLine).filter(Boolean) : pending;
+    if (cleanLine) current.lines.push(...cleanPending, cleanLine);
     pending = [];
     context = kind;
   }
-  return pending.length ? [] : sections;
+  if (pending.length) return [];
+  // OCR can repeat headings or switch away and back to tests. Keep one
+  // user-facing block per supported category and remove duplicate lines.
+  const grouped: PrescriptionSection[] = [];
+  for (const kind of ["medicine", "test", "care"] as const) {
+    const lines = sections.filter(section => section.kind === kind)
+      .flatMap(section => section.lines)
+      .filter((line, index, all) => line && all.indexOf(line) === index);
+    if (lines.length) grouped.push({kind, lines});
+  }
+  return grouped;
 }

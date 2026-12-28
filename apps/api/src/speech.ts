@@ -2,11 +2,12 @@ import type { ServerResponse } from "node:http";
 import { once } from "node:events";
 import { packNarration } from "./i18n/translator.js";
 import type { PlaybackRequest, ScanStateResponse } from "@ohomed/contracts";
-import { sarvamClient } from "./sarvam/client.js";
+import { sarvamClient, voiceIdentity } from "./sarvam/client.js";
 
 // Keep the prefix while synthesis runs, so a player joining after the screen
 // loads still receives the beginning. Cache only reusable catalogue narration.
 class Clip {
+  constructor(readonly voice: string) {}
   chunks: Buffer[] = [];
   bytes = 0;
   done = false;
@@ -23,10 +24,12 @@ class Clip {
     this.notify();
     this.changed = this.wait();
   }
-  async produce(text: string, request: PlaybackRequest, pack?: ScanStateResponse) {
+  async produce(text: string, request: PlaybackRequest, pack?: ScanStateResponse, localized = false) {
     try {
       const {locale,speed} = request;
-      if (pack && locale !== "en") {
+      if (localized) {
+        // A turn already contains the exact localized words shown on screen.
+      } else if (pack && locale !== "en") {
         text = await packNarration(pack,locale,request.section);
       } else if (locale !== "en" && request.section === "document") {
         // Never translate or cache private OCR text as medical directions.
@@ -86,12 +89,24 @@ class Clip {
   }
 }
 
+export function turnSpeech(text:string, request:PlaybackRequest, reusable = false) {
+  const voice = voiceIdentity(request.locale,request.speed);
+  if (reusable) {
+    for (const cached of clips.values()) {
+      if (cached.voice === voice && cached.narration === text && !cached.failed) return cached;
+    }
+  }
+  const clip = new Clip(voice);
+  void clip.produce(text, request, undefined, true);
+  return clip;
+}
+
 const clips = new Map<string, Clip>();
 export function speechClip(text: string, request: PlaybackRequest, reusable: boolean, pack?: ScanStateResponse) {
-  const key = JSON.stringify([pack?.product?.productId,request.section,text,request.locale,request.speed]);
+  const key = JSON.stringify([pack?.product?.productId,request.section,text,voiceIdentity(request.locale,request.speed)]);
   const prior = reusable && clips.get(key);
   if (prior) return prior;
-  const clip = new Clip();
+  const clip = new Clip(voiceIdentity(request.locale,request.speed));
   if (reusable) {
     if (clips.size >= 32) clips.delete(clips.keys().next().value!);
     clips.set(key,clip);

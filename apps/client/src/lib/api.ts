@@ -65,6 +65,14 @@ function captureSessionToken(scan: ScanStateResponse): ScanStateResponse {
 }
 
 export const apiClient = {
+  async prompt(text:string, locale:LocaleCode, signal:AbortSignal) {
+    const result = await requestJson<{audioBase64?:string}>("/api/tts", {
+      method:"POST", signal, body:JSON.stringify({locale,text}),
+    });
+    if (!result.audioBase64) throw new Error("Prompt unavailable");
+    return new Response(Uint8Array.from(atob(result.audioBase64), c => c.charCodeAt(0)),
+      {headers:{"Content-Type":"audio/mpeg"}});
+  },
   async speakMissing(target: ScanTarget, locale: LocaleCode, unclear: boolean, detectedSubject?: ScanTarget) {
     const reason = missingSubject(target,locale,"",1,unclear,detectedSubject).uncertainty!;
     const text = reason.explanation + " " + reason.nextUsefulAction;

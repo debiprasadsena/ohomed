@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { LocaleCode, ScanStateResponse, VoiceTopic } from "@ohomed/contracts";
+import type { LocaleCode, ScanStateResponse, VoiceAnswerRequest, VoiceTopic } from "@ohomed/contracts";
+import { mark, pauseMs, trial } from "../lib/trial";
 import { apiClient } from "../lib/api";
 import { mediaPlayer, voiceRecorder } from "../lib/media";
 
 export const steps = ["identity", "uses", "ingredients", "precautions"] as const;
 type Section = typeof steps[number] | VoiceTopic | "document";
 type Player = "idle" | "finished" | "loading" | "deferred" | "playing" | "paused" | "failed";
-type Recording = "idle" | "starting" | "listening" | "sending" | "failed";
-type Answer = {topic: VoiceTopic; transcript?: string; text?: string};
+type Recording = "idle" | "starting" | "listening" | "sending" | "blocked" | "failed";
+export type Answer = {topic: VoiceTopic; transcript?: string; text?: string; turnId?: string};
 
-export function useMedicineAudio({scanId, revision, documentText}: ScanStateResponse, locale: LocaleCode) {
+export function useMedicineAudio({scanId, revision, documentText}: ScanStateResponse, locale: LocaleCode, prompt:string) {
   const [index, setIndex] = useState(0);
   const [player, setPlayer] = useState<Player>("idle");
   const [slow, setSlow] = useState(() => {
@@ -19,19 +20,24 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
   const rate = useRef(slow ? 0.8 : 1);
   const [single, setSingle] = useState<Section>();
   const [asking, setAsking] = useState(false);
+  const [conversationActive, setConversationActive] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [answer, setAnswer] = useState<Answer>();
+  const answerRef = useRef<Answer | undefined>(undefined);
   const [history, setHistory] = useState<Answer[]>([]);
   const lastTopic = useRef<VoiceTopic | undefined>(undefined);
-  const bookmark = useRef<{section?:Section; offset:number; state:Player} | undefined>(undefined);
-  const languagePause = useRef<{section?:Section; state:Player; fromQuestion:boolean} | undefined>(undefined);
-  const resumeAt = useRef(0);
+  const [full,setFull] = useState(false);
   const [mic, setMic] = useState<Recording>("idle");
   const wave = useRef<HTMLSpanElement>(null);
   const epoch = useRef(0);
   const pending = useRef<AbortController | undefined>(undefined);
   const sending = useRef(false);
+  const conversationRef = useRef(false);
+  const mutedRef = useRef(false);
 
+  const restart = useRef<number | undefined>(undefined);
   function stop() {
+    window.clearTimeout(restart.current);
     epoch.current++;
     pending.current?.abort();
     pending.current = undefined;
@@ -42,7 +48,6 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
   // Only one future response is held. A jump, question or language change
   // cancels both the active stream and the read-ahead request.
   async function play(from: number, topic?: Section, offset = 0) {
-    resumeAt.current = 0;
     stop();
     if (documentText && !topic) topic = "document";
     setSingle(topic);
@@ -66,12 +71,15 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
         }, () => {
           if (id !== epoch.current) return;
           setPlayer("playing");
+          if (asking) mark("voice-playing");
           const following = steps[i + 1];
           if (!topic && following) next = request(following);
         }, () => rate.current, i === from ? offset : 0);
         if (topic) break;
       }
-      if (id === epoch.current) setPlayer("finished");
+      if (id === epoch.current) {
+        setPlayer("finished");
+      }
     } catch {
       if (id === epoch.current) {
         stop();
@@ -95,7 +103,7 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
       stop();
       setPlayer("deferred");
     }
-    else void play(player === "finished" && !single ? 0 : index, single, resumeAt.current);
+    else void play(player === "finished" && !single ? 0 : index, single);
   }
 
   function cancel() {
@@ -103,123 +111,175 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     voiceRecorder.cancel();
     sending.current = false;
     setMic("idle");
+    wave.current?.style.removeProperty("--level");
   }
 
-  function respond(result: Answer) {
+  function disableLoop() {
+    conversationRef.current = false;
+    mutedRef.current = false;
+    setConversationActive(false);
+    setMuted(false);
+  }
+
+  function suspend() {
+    disableLoop();
+    cancel();
+  }
+
+  async function replay(result:Answer, follow = false) {
+    if (!result.turnId || !result.text || document.hidden) return;
+    cancel();
+    const id = epoch.current;
+    setPlayer("loading");
+    try {
+      await mediaPlayer.play(signal => apiClient.streamPlayback({
+        scanId,revision,locale,speed:"normal",section:"clarify",turnId:result.turnId,
+        confirmedPrivatePlayback:Boolean(documentText)
+      },signal), () => {
+        if (id === epoch.current) { setPlayer("playing"); mark("voice-playing"); }
+      }, () => rate.current);
+      if (id !== epoch.current) return;
+      setPlayer("finished");
+      if (follow && conversationRef.current && !mutedRef.current) {
+        restart.current = window.setTimeout(() => {
+          if (id === epoch.current && conversationRef.current && !mutedRef.current && !document.hidden) void ask();
+        }, 220);
+      }
+    } catch {
+      if (id === epoch.current) { suspend(); setPlayer("failed"); }
+    }
+  }
+
+  async function requestAnswer(id:number, input:Pick<VoiceAnswerRequest,"choice"|"audioBase64">, label?:string) {
+    const controller = new AbortController();
+    pending.current = controller;
+    const response = await apiClient.transcribeVoice(scanId, {
+      questionId:documentText ? "ask-document" : "ask-product", revision, locale, ...input,
+      previousTopic:lastTopic.current, previousTurnId:answerRef.current?.turnId,
+    },controller.signal);
+    if (id !== epoch.current) return;
+    if (documentText && response.showDocument) { openFull(); return; }
+    if (!response.answer || !response.turnId) throw new Error("No answer");
+    const result:Answer = {topic:response.topic ?? "clarify",transcript:label ?? response.transcript,
+      text:response.answer,turnId:response.turnId};
     cancel();
     if (result.topic !== "clarify") lastTopic.current = result.topic;
+    answerRef.current = result;
     setAnswer(result);
-    void play(index, result.topic);
+    setHistory(previous => [...previous,result]);
+    if (!documentText) void replay(result,true);
+  }
+
+  async function choose(choice:NonNullable<VoiceAnswerRequest["choice"]>,label:string) {
+    cancel();
+    setAsking(true);
+    setMic("sending");
+    const id = epoch.current;
+    try { await requestAnswer(id,{choice},label); }
+    catch { if (id === epoch.current) { suspend(); setPlayer("failed"); } }
+  }
+
+  function silence(id: number) {
+    if (id !== epoch.current || sending.current) return;
+    mark("voice-silence");
+    suspend();
+    setMic("failed");
   }
 
   async function send(id = epoch.current) {
     if (id !== epoch.current || sending.current) return;
+    if (voiceRecorder.hasSpeech() === false) return silence(id);
+    const end = voiceRecorder.lastSoundTime();
+    if (trial && end) performance.mark("oho-voice-last-sound", {startTime:end});
+    mark("voice-send", {pauseMs});
     sending.current = true;
     setMic("sending");
     try {
       const audioBase64 = await voiceRecorder.stop();
       if (id !== epoch.current) return;
-      const controller = new AbortController();
-      pending.current = controller;
-      const result = await apiClient.transcribeVoice(scanId, {
-        questionId: documentText ? "ask-document" : "ask-product", revision, locale, audioBase64,
-        previousTopic:lastTopic.current,
-      },controller.signal);
-      if (id !== epoch.current) return;
-      if (documentText && result.showDocument) {
-        back(false);
-        return;
-      }
-      respond({topic: result.topic ?? "clarify", transcript: result.transcript, text: result.answer});
+      if (!audioBase64) throw new Error("Empty recording");
+      await requestAnswer(id,{audioBase64});
     } catch {
       if (id === epoch.current) {
-        cancel();
-        setMic("failed");
+        suspend();
+        setPlayer("failed");
       }
     }
   }
 
   async function ask() {
-    if (!asking) {
-      bookmark.current = {section:single, state:player, offset:
-        player === "playing" || player === "paused" ? mediaPlayer.position() : resumeAt.current};
-    } else if (answer) {
-      setHistory(previous => [...previous.slice(-2),answer]);
-    }
+    if (document.hidden || mutedRef.current) return;
     cancel();
+    setFull(false);
+    setSingle(undefined);
     setAsking(true);
-    setAnswer(undefined);
     setMic("starting");
     const id = epoch.current;
     try {
-      await voiceRecorder.start(() => void send(id), level => {
+      await voiceRecorder.start(() => {
+        if (conversationRef.current && voiceRecorder.hasSpeech() === undefined) silence(id);
+        else void send(id);
+      }, level => {
         wave.current?.style.setProperty("--level", String(0.22 + level * 0.9));
-      });
+      }, () => silence(id));
       if (epoch.current !== id) return;
       setMic("listening");
     } catch {
-      if (id === epoch.current) setMic("failed");
+      if (id === epoch.current) { suspend(); setMic("blocked"); }
     }
   }
 
-  function back(resume: boolean) {
+  function startConversation() {
+    conversationRef.current = true;
+    mutedRef.current = false;
+    setConversationActive(true);
+    setMuted(false);
+    if (!asking || mic === "idle" || mic === "failed" || mic === "blocked") void ask();
+  }
+
+  function toggleMute() {
+    mutedRef.current = !mutedRef.current;
+    setMuted(mutedRef.current);
     cancel();
+    if (!mutedRef.current) void ask();
+  }
+
+  function endConversation() {
+    suspend();
+    setFull(false);
     setAsking(false);
+    setSingle(undefined);
+    answerRef.current = undefined;
+    lastTopic.current = undefined;
     setAnswer(undefined);
     setHistory([]);
-    const saved = bookmark.current;
-    bookmark.current = undefined;
-    setSingle(saved?.section);
-    resumeAt.current = saved?.offset ?? 0;
-    if (saved?.state === "finished") setPlayer("finished");
-    else if (saved?.state === "paused" || saved?.state === "deferred" ||
-      (documentText && saved?.state === "playing")) setPlayer("deferred");
-    else if (!documentText && (resume || saved?.section) && saved?.state !== "idle") {
-      void play(index,saved?.section,saved?.offset);
-    }
   }
 
-  function pauseForLanguage() {
-    languagePause.current = {section:single,state:player,fromQuestion:asking};
-    if (player === "playing" || player === "loading") toggle();
-    if (mic !== "idle") cancel();
-  }
-
-  function dismissLanguage() {
-    const saved = languagePause.current;
-    languagePause.current = undefined;
-    if (!document.hidden && (saved?.state === "playing" || saved?.state === "loading") &&
-        (player === "paused" || player === "deferred")) toggle();
+  function openFull() {
+    endConversation();
+    setFull(true);
   }
 
   useEffect(() => {
+    endConversation();
     const id = epoch.current;
-    const prior = languagePause.current;
-    languagePause.current = undefined;
-    // A translated section has a different duration. Resume at its start.
-    const saved = prior?.fromQuestion ? bookmark.current : prior;
-    const topic = saved?.section;
-    setSingle(topic);
-    resumeAt.current = 0;
-    bookmark.current = undefined;
-    setAsking(false);
-    setAnswer(undefined);
-    setHistory([]);
-    if (saved?.state === "finished") setPlayer("finished");
-    else if (saved?.state === "paused" || saved?.state === "deferred") setPlayer("deferred");
-    else if (!documentText && (!saved || saved.state === "playing" || saved.state === "loading")) {
-      queueMicrotask(() => { if (id === epoch.current) void play(index,topic); });
-    }
-    const hide = () => { if (document.hidden) cancel(); };
-    document.addEventListener("visibilitychange", hide);
+    queueMicrotask(() => {
+      if (id !== epoch.current || document.hidden) return;
+      void mediaPlayer.play(signal=>apiClient.prompt(prompt,locale,signal),undefined,()=>rate.current)
+        .catch(()=>{ /* The prompt is also shown on screen. */ });
+    });
+    function hide() { if (document.hidden) endConversation(); }
+    document.addEventListener("visibilitychange",hide);
+    window.addEventListener("pagehide",endConversation);
     return () => {
-      document.removeEventListener("visibilitychange", hide);
-      cancel();
+      document.removeEventListener("visibilitychange",hide);
+      window.removeEventListener("pagehide",endConversation);
+      suspend();
     };
-  }, [scanId, revision, locale]);
+  }, [scanId,revision,locale]);
 
-  return {wave, index, player, mic, slow, asking, answer, toggle, ask, send, respond, cancel, play,
-    single, history, back, pauseForLanguage, dismissLanguage,
+  return {wave,index,player,mic,slow,asking,answer,conversationActive,muted,toggle,ask,send,choose,cancel,play,
+    single,history,replay,full,openFull,suspend,startConversation,endConversation,toggleMute,
     changeSpeed: () => {
       rate.current = slow ? 1 : 0.8;
       mediaPlayer.setPlaybackRate(rate.current);

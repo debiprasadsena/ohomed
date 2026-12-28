@@ -1,6 +1,19 @@
 import { expect, it } from "vitest";
 import { readGtin } from "@ohomed/contracts";
-import { hasGlare, hasWrittenPage, printRegion } from "./quality";
+import { hasGlare, hasWrittenPage, printRegion, writingDetail } from "./quality";
+
+it("prefers sharp writing over a sharp letterhead or a hand at the edge", () => {
+  const page = new Uint8Array(120*144).fill(205);
+  for (let y=0;y<144;y++) for (let x=0;x<120;x++) {
+    if (y<25 || x<12) page[y*120+x] = x%2 ? 20 : 220;
+  }
+  expect(writingDetail(page,120)).toBe(0);
+  for (let y=40;y<120;y+=12) page.fill(190,y*120+30,y*120+90);
+  const faint = writingDetail(page,120);
+  expect(faint).toBeGreaterThan(0);
+  for (let y=40;y<120;y+=12) page.fill(95,y*120+30,y*120+90);
+  expect(writingDetail(page,120)).toBeGreaterThan(faint);
+});
 
 it("flags a clipped patch but allows normal lighting and white backgrounds", () => {
   const pixels = new Uint8ClampedArray(64*64*4).fill(180);

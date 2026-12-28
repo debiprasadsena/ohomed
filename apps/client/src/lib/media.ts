@@ -1,4 +1,5 @@
-import { printRegion } from "./quality";
+import { mark, pauseMs } from "./trial";
+import { printRegion, writingDetail } from "./quality";
 export interface PickedImage {
   fileName: string;
   tooLarge?: boolean;
@@ -322,6 +323,8 @@ export async function autoCropDocumentDataUrl(dataUrl: string): Promise<string> 
       if (!ctx) return resolve(dataUrl);
       ctx.drawImage(img, 0, 0);
       const cropped = autoCropDocumentCanvas(canvas);
+      mark("rx-upload", {width:canvas.width, height:canvas.height,
+        cropWidth:cropped.width, cropHeight:cropped.height});
       if (cropped === canvas) return resolve(dataUrl);
       resolve(cropped.toDataURL("image/jpeg", 0.85));
     };
@@ -401,9 +404,13 @@ export const cameraController = {
     maxDim = 1080,
     autoCropDoc = false
   ): (PickedImage & { isBlurry: boolean; sharpness: number }) | null {
+    const canvas = this.snapshot(videoEl, autoCropDoc ? null : guideEl, maxDim);
+    return canvas && this.encode(canvas, maxDim, autoCropDoc);
+  },
+  snapshot(videoEl: HTMLVideoElement, guideEl: HTMLElement | null | undefined, maxDim: number) {
     if (!videoEl.videoWidth || !videoEl.videoHeight) return null;
 
-    const {sx,sy,sw,sh} = this.region(videoEl,autoCropDoc ? null : guideEl);
+    const {sx,sy,sw,sh} = this.region(videoEl,guideEl);
 
     const outScale = Math.min(1, maxDim / Math.max(sw, sh));
     const canvas = document.createElement("canvas");
@@ -412,9 +419,30 @@ export const cameraController = {
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  },
+  writingScore(canvas: HTMLCanvasElement) {
+    // The 120px motion probe aliases fine strokes and can favor a blurred frame.
+    const probe = document.createElement("canvas");
+    probe.width = 360;
+    probe.height = 540;
+    const ctx = probe.getContext("2d");
+    if (!ctx) return 0;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(canvas,0,0,probe.width,probe.height);
+    const pixels = ctx.getImageData(0,0,probe.width,probe.height).data;
+    const green = new Uint8Array(probe.width * probe.height);
+    for (let i=0; i<green.length; i++) green[i] = pixels[i*4+1]!;
+    return writingDetail(green,probe.width);
+  },
+  encode(canvas: HTMLCanvasElement, maxDim: number, autoCropDoc: boolean) {
     const finalCanvas = autoCropDoc ? autoCropDocumentCanvas(canvas) : canvas;
     const sharpness = computeCanvasSharpness(finalCanvas, !autoCropDoc);
     const isBlurry = sharpness < 5.5;
+    if (autoCropDoc) mark(isBlurry ? "rx-blur" : "rx-steady", {
+      width: canvas.width, height: canvas.height, cropWidth: finalCanvas.width,
+      cropHeight: finalCanvas.height, sharpness: Math.round(sharpness * 10) / 10
+    });
     const dataUrl = finalCanvas.toDataURL("image/jpeg", maxDim > 1080 ? 0.85 : 0.82);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
@@ -536,11 +564,15 @@ function cleanupVad() {
 }
 
 let recordingGeneration = 0;
+let speechDetected: boolean | undefined;
+let lastSound = 0;
 export const voiceRecorder = {
   isSupported(): boolean {
     return Boolean(window.isSecureContext && navigator.mediaDevices && typeof MediaRecorder !== "undefined");
   },
-  async start(onAutoStop?: () => void, onLevel?: (level: number) => void): Promise<void> {
+  hasSpeech() { return speechDetected; },
+  lastSoundTime() { return lastSound; },
+  async start(onAutoStop?: () => void, onLevel?: (level: number) => void, onSilence?: () => void): Promise<void> {
     this.cancel();
     if (!this.isSupported()) {
       throw new Error("Voice recording needs http://localhost:5173 or HTTPS.");
@@ -552,6 +584,8 @@ export const voiceRecorder = {
       throw new Error("Recording cancelled");
     }
     activeMicStream = stream;
+    speechDetected = undefined;
+    lastSound = 0;
     recordedChunks = [];
     let recorder: MediaRecorder;
     try {
@@ -572,7 +606,8 @@ export const voiceRecorder = {
       recordingLimit = window.setTimeout(() => {
         if (generation !== recordingGeneration) return;
         cleanupVad();
-        onAutoStop();
+        if (onSilence && speechDetected === false) onSilence();
+        else onAutoStop();
       }, 15000);
     }
     if (onAutoStop && typeof AudioContext !== "undefined") {
@@ -592,7 +627,9 @@ export const voiceRecorder = {
         let speechFrames = 0;
 
         vadTimer = window.setInterval(() => {
+          if (generation !== recordingGeneration || ctx.state !== "running") return;
           analyser.getByteTimeDomainData(buf);
+          speechDetected ??= false;
           let sumSq = 0;
           for (let i = 0; i < buf.length; i++) {
             const norm = (buf[i]! - 128) / 128;
@@ -604,13 +641,17 @@ export const voiceRecorder = {
             // A single tap or click should not end the recording.
             speechFrames++;
             if (speechFrames >= 2) heardSpeech = true;
+            if (heardSpeech) {
+              speechDetected = true;
+              lastSound = performance.now();
+            }
             silenceMs = 0;
           } else {
             speechFrames = 0;
             if (heardSpeech) silenceMs += 150;
           }
 
-          if (heardSpeech && silenceMs >= 1050) {
+          if (heardSpeech && silenceMs >= pauseMs) {
             cleanupVad();
             onAutoStop();
           }

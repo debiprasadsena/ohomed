@@ -139,16 +139,18 @@ export const AttachPrescriptionRequestSchema = z.object({
 });
 export type AttachPrescriptionRequest = z.infer<typeof AttachPrescriptionRequestSchema>;
 
-export const VoiceTopicSchema = z.enum(["uses", "precautions", "side_effects", "refer", "clarify"]);
+export const VoiceTopicSchema = z.enum(["uses", "ingredients", "precautions", "side_effects", "refer", "clarify"]);
 export type VoiceTopic = z.infer<typeof VoiceTopicSchema>;
 
 export const VoiceAnswerRequestSchema = z.object({
   questionId: z.string(),
   revision: z.number().int().nonnegative(),
   locale: LocaleCodeSchema,
-  audioBase64: z.string().min(1).max(6_000_000),
+  audioBase64: z.string().min(1).max(6_000_000).optional(),
   previousTopic: VoiceTopicSchema.optional(),
-});
+  previousTurnId: z.string().max(80).optional(),
+  choice: z.enum(["uses","side_effects","ingredients","precautions","medicine","test","care","unclear"]).optional(),
+}).refine(input => Boolean(input.choice) !== Boolean(input.audioBase64));
 export type VoiceAnswerRequest = z.infer<typeof VoiceAnswerRequestSchema>;
 
 export const VoiceAnswerResponseSchema = z.object({
@@ -157,6 +159,7 @@ export const VoiceAnswerResponseSchema = z.object({
   topic: VoiceTopicSchema.optional(),
   showDocument: z.boolean().optional(),
   answer: z.string().optional(),
+  turnId: z.string().optional(),
   provider: z.enum(["sarvam_saaras", "mock"]),
   needsConfirmation: z.boolean(),
 });
@@ -200,6 +203,7 @@ export const PlaybackRequestSchema = z.object({
   stream: z.boolean().optional(),
   revision: z.number().int().optional(),
   confirmedPrivatePlayback: z.boolean().optional(),
+  turnId: z.string().min(8).max(100).optional(),
 });
 export type PlaybackRequest = z.infer<typeof PlaybackRequestSchema>;
 

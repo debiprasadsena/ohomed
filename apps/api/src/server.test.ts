@@ -21,6 +21,7 @@ function request(url: string, init: RequestInit = {}): Promise<Response> {
     const res = Object.assign(new PassThrough(), {
       statusCode:200,
       setHeader(name:string,value:string) { headers.set(name,value); },
+      appendHeader(name:string,value:string) { headers.append(name,value); },
     });
     const respond = () => resolve(new Response(Readable.toWeb(res) as ReadableStream<Uint8Array>, {
       status:res.statusCode, headers,
@@ -104,6 +105,29 @@ describe("OhoMed API contracts", () => {
       }});
     } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
   });
+  it.each([false,true])("exposes only opt-in prescription counts and timings (trial %s)",async trial => {
+    vi.stubEnv("SARVAM_API_KEY","offline-test");
+    vi.stubEnv("OHOMED_RX_TRIAL",trial ? "1" : "");
+    const parse = vi.spyOn(sarvamClient,"parseDocument").mockImplementation(async ({trace})=>{
+      trace?.("ocr-lines",3);
+      return {provider:"sarvam_doc_ai",lines:[],extracted:{
+        isPrescription:true, prescriptionSummary:"Patient: Demo Person\nRx\nTests: CBC", evidenceLineIds:[],
+      }};
+    });
+    try {
+      const response = await request(baseUrl+"/api/scans",{method:"POST",body:JSON.stringify({
+        source:"camera",scanMode:"prescription",locale:"en",consentAccepted:true,
+        imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })});
+      const metrics = response.headers.get("Server-Timing");
+      if (!trial) expect(metrics).toBeNull();
+      else {
+        expect(metrics).toContain("rx-ocr-lines");
+        expect(metrics).toContain("rx-retained-lines");
+        expect(metrics).not.toMatch(/Demo|CBC|Patient|jpeg|base64/);
+      }
+    } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
+  });
   it("answers scan questions without authorizing private document playback",async () => {
     vi.stubEnv("SARVAM_API_KEY","offline-test");
     const prescriptionSummary = "City Hospital\nPatient: Demo Person\nRx\nTab Naxdom 500\nTests: CBC\nAdvice: Rest\nPhone: 9999999999";
@@ -135,11 +159,67 @@ describe("OhoMed API contracts", () => {
       expect(classify).toHaveBeenCalledWith("Read this",true,undefined);
       expect((await listen(false)).status).toBe(403);
       expect(synth).not.toHaveBeenCalled();
-      expect(await (await ask()).json()).toMatchObject({topic:"refer",answer:expect.stringContaining("pharmacist")});
+      const privateTurn = await (await ask()).json() as {topic?:string; answer?:string; turnId?:string};
+      expect(privateTurn).toMatchObject({topic:"refer",answer:expect.stringContaining("pharmacist")});
+      expect(privateTurn.turnId).toMatch(/^turn_/);
+      expect((await listen(false)).status).toBe(403);
       expect(synth.mock.calls[0]?.[0].text).not.toContain("Naxdom");
       expect(await (await listen(true)).json()).toMatchObject({allowed:true,textToSpeak:expect.stringContaining("Medicines\nTab Naxdom 500\n\nLab tests\nCBC\n\nCare & follow-up\nRest")});
     } finally {
       parse.mockRestore();transcribe.mockRestore();classify.mockRestore();synth.mockRestore();vi.unstubAllEnvs();
+    }
+  });
+  it("keeps prescription follow-ups in the current voice context", async () => {
+    vi.stubEnv("SARVAM_API_KEY", "offline-test");
+    const parse = vi.spyOn(sarvamClient, "parseDocument").mockResolvedValue({
+      provider: "sarvam_doc_ai", lines: [], extracted: {
+        isPrescription: true,
+        prescriptionSummary: "Rx\nTests\nCBC\nLFT\nAfter 3 months",
+        evidenceLineIds: [],
+      },
+    });
+    const transcribe = vi.spyOn(sarvamClient, "transcribeSpeech")
+      .mockResolvedValueOnce({provider: "sarvam_saaras", transcript: "Which tests are listed after three months?", needsConfirmation: false})
+      .mockResolvedValueOnce({provider: "sarvam_saaras", transcript: "What about the second one?", needsConfirmation: false})
+      .mockResolvedValue({provider: "sarvam_saaras", transcript: "What about the second one?", needsConfirmation: false});
+    const classify = vi.spyOn(sarvamClient, "classifyQuestion");
+    try {
+      const scan = await (await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "prescription", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })})).json();
+      const ask = (audioBase64?: string,previousTurnId?:string,choice?:string) => request(baseUrl + "/api/scans/" + scan.scanId + "/voice-answer", {
+        method: "POST", headers: {"X-OhoMed-Session": scan.sessionToken},
+        body: JSON.stringify({locale: "en", revision: 1, questionId: "ask-document", audioBase64,previousTurnId,choice}),
+      });
+      const first = await (await ask("first")).json();
+      expect(first.answer).toContain("CBC");
+      expect(first.answer).toContain("LFT");
+      expect(first.turnId).toMatch(/^turn_/);
+      const tapped = await (await ask(undefined,undefined,"test")).json();
+      expect(tapped.answer).toContain("LFT");
+      expect(transcribe).toHaveBeenCalledTimes(1);
+      expect((await ask(undefined,undefined,"uses")).status).toBe(400);
+      const privateReplay = await request(baseUrl+"/api/results/"+scan.scanId+"/playback",{
+        method:"POST",headers:{"X-OhoMed-Session":scan.sessionToken},
+        body:JSON.stringify({scanId:scan.scanId,locale:"en",revision:1,speed:"normal",section:"clarify",turnId:tapped.turnId}),
+      });
+      expect(privateReplay.status).toBe(403);
+      const second = await (await ask("second",tapped.turnId)).json();
+      expect(second.answer).toContain("LFT");
+      expect(second.answer).toContain("second");
+      expect(classify).not.toHaveBeenCalled();
+      const fresh = await (await request(baseUrl + "/api/scans", {method: "POST", body: JSON.stringify({
+        source: "camera", scanMode: "prescription", locale: "en", consentAccepted: true,
+        imageDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+      })})).json();
+      const missingContext = await (await request(baseUrl + "/api/scans/" + fresh.scanId + "/voice-answer", {
+        method: "POST", headers: {"X-OhoMed-Session": fresh.sessionToken},
+        body: JSON.stringify({locale: "en", revision: 1, questionId: "ask-document", audioBase64: "fresh",previousTurnId:first.turnId}),
+      })).json();
+      expect(missingContext.answer).toContain("do not have that item");
+    } finally {
+      parse.mockRestore(); transcribe.mockRestore(); classify.mockRestore(); vi.unstubAllEnvs();
     }
   });
   it("lets a Malayalam speaker finish a cut strip early without supplying a product", async () => {
@@ -216,6 +296,13 @@ describe("OhoMed API contracts", () => {
       });
       const classify = vi.spyOn(sarvamClient,"classifyQuestion").mockResolvedValue("refer");
       try {
+        const chip = await request(baseUrl + "/api/scans/" + first.scanId + "/voice-answer", {
+          method:"POST",body:JSON.stringify({questionId:"ask-product",revision:2,locale:"en",choice:"ingredients"}),
+        });
+        expect(await chip.json()).toMatchObject({topic:"ingredients",turnId:expect.stringMatching(/^turn_/),
+          answer:expect.stringContaining("Naproxen")});
+        expect(transcribe).not.toHaveBeenCalled();
+        expect(classify).not.toHaveBeenCalled();
         const ask = await request(baseUrl + "/api/scans/" + first.scanId + "/voice-answer", {
           method:"POST", body:JSON.stringify({questionId:"ask-product",revision:2,
             locale:"en",audioBase64:"UklGRg=="}),

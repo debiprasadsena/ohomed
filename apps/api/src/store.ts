@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { LocaleCode } from "@ohomed/contracts";
 import type { ScanSessionInput } from "@ohomed/domain";
 
@@ -9,6 +9,18 @@ export interface StoredScanSession extends ScanSessionInput {
 }
 
 const sessions = new Map<string, StoredScanSession>();
+type VoiceTurn = {scanId:string; revision:number; locale:LocaleCode; text:string; private:boolean; items?:string[]};
+const voiceTurns = new Map<string, VoiceTurn>();
+export function createVoiceTurn(turn: VoiceTurn): string {
+  const id = `turn_${randomUUID()}`;
+  if (voiceTurns.size >= 240) voiceTurns.delete(voiceTurns.keys().next().value!);
+  voiceTurns.set(id, turn);
+  return id;
+}
+
+export function getVoiceTurn(id: string): VoiceTurn | undefined {
+  return voiceTurns.get(id);
+}
 
 function getSessionSecret(): string {
   return process.env.SARVAM_API_KEY?.trim() || "ohomed-local-session-secret";
@@ -62,5 +74,6 @@ export function revokeSession(scanId: string): boolean {
   if (!session) return false;
   session.revoked = true;
   sessions.delete(scanId);
+  for (const [id, turn] of voiceTurns) if (turn.scanId === scanId) voiceTurns.delete(id);
   return true;
 }

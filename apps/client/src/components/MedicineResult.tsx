@@ -1,7 +1,8 @@
+import { mark } from "../lib/trial";
 import { conversationLabels } from "./Home";
-import { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, FileText, HeartPulse, Info, Pill, TestTubeDiagonal, LoaderCircle,
-  Mic, Pause, Play, RotateCcw, Square, Volume2, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Check, FileText, HeartPulse, Info, Pill, TestTubeDiagonal, LoaderCircle,
+  Mic, MessageSquare, MicOff, Pause, Play, RotateCcw, Square, Volume2, X } from "lucide-react";
 import { guidance, prescriptionHeading, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse } from "@ohomed/contracts";
 import { mediaPlayer } from "../lib/media";
 import { LanguagePill } from "./LanguagePill";
@@ -32,14 +33,66 @@ const rxLabels: Record<LocaleCode,[string,string,string]> = {
   pa:["ਪਰਚੀ ਬਾਰੇ ਪੁੱਛੋ","ਚੁਣੀਆਂ ਹੋਈਆਂ ਲਾਈਨਾਂ","ਦਵਾਈ ਲੈਣ ਤੋਂ ਪਹਿਲਾਂ ਅਸਲ ਪਰਚੀ ਫਾਰਮਾਸਿਸਟ ਨੂੰ ਦਿਖਾਓ।"],
 };
 
-const topics = ["uses","side_effects","precautions"] as const;
+const privateNotice: Record<LocaleCode,string> = {
+  en:"Check against the original. Play only in private.",
+  hi:"मूल पर्चे से मिलाएँ। अकेले में ही सुनें।",
+  or:"ମୂଳ ପ୍ରେସ୍କ୍ରିପସନ୍ ସହ ମିଳାନ୍ତୁ। ଏକା ଥିଲେ ଶୁଣନ୍ତୁ।",
+  ml:"അസലുമായി ഒത്തുനോക്കുക. സ്വകാര്യമായി മാത്രം കേൾക്കുക.",
+  kn:"ಮೂಲ ಚೀಟಿಯೊಂದಿಗೆ ಪರಿಶೀಲಿಸಿ. ಖಾಸಗಿಯಾಗಿ ಮಾತ್ರ ಆಲಿಸಿ.",
+  te:"అసలుతో పోల్చి చూడండి. ఒంటరిగా ఉన్నప్పుడే వినండి.",
+  ta:"அசலுடன் சரிபார்க்கவும். தனியாக இருக்கும்போது மட்டும் கேட்கவும்.",
+  mr:"मूळ चिठ्ठीशी तपासा. एकांतातच ऐका.",
+  bn:"আসলের সঙ্গে মিলিয়ে নিন। একা থাকলেই শুনুন।",
+  gu:"મૂળ ચિઠ્ઠી સાથે તપાસો. એકાંતમાં જ સાંભળો.",
+  pa:"ਅਸਲ ਪਰਚੀ ਨਾਲ ਮਿਲਾਓ। ਇਕੱਲੇ ਹੋਣ ਵੇਲੇ ਹੀ ਸੁਣੋ।",
+};
+
+const voiceLabels: Record<LocaleCode,[string,string,string,string]> = {
+  en:["Mic off","Thinking","Cancel","Interrupt and ask"],
+  ml:["മൈക്ക് ഓഫ്","ആലോചിക്കുന്നു","റദ്ദാക്കുക","നിർത്തി ചോദിക്കുക"],
+  or:["ମାଇକ୍ ବନ୍ଦ","ଭାବୁଛି","ବାତିଲ କରନ୍ତୁ","ଅଟକାଇ ପଚାରନ୍ତୁ"],
+  hi:["माइक बंद है","सोच रहा हूँ","रद्द करें","रोककर पूछें"],
+  kn:["ಮೈಕ್ ಆಫ್","ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ","ರದ್ದುಮಾಡಿ","ನಿಲ್ಲಿಸಿ ಕೇಳಿ"],
+  te:["మైక్ ఆఫ్","ఆలోచిస్తున్నాను","రద్దు చేయండి","ఆపి అడగండి"],
+  ta:["மைக் அணைக்கப்பட்டுள்ளது","யோசிக்கிறேன்","ரத்து செய்","நிறுத்திக் கேளுங்கள்"],
+  mr:["माइक बंद आहे","विचार करत आहे","रद्द करा","थांबवून विचारा"],
+  bn:["মাইক বন্ধ","ভাবছি","বাতিল করুন","থামিয়ে জিজ্ঞাসা করুন"],
+  gu:["માઇક બંધ છે","વિચારી રહ્યો છું","રદ કરો","રોકીને પૂછો"],
+  pa:["ਮਾਈਕ ਬੰਦ ਹੈ","ਸੋਚ ਰਿਹਾ ਹਾਂ","ਰੱਦ ਕਰੋ","ਰੋਕ ਕੇ ਪੁੱਛੋ"],
+};
+const prompts:Record<LocaleCode,[string,string,string,string,string,string,string]> = {
+  en:["Scan complete","What would you like to know?","View full result","Ask by voice","View conversation","Mute microphone","End"],
+  hi:["स्कैन पूरा हुआ","आप क्या जानना चाहते हैं?","पूरा परिणाम देखें","बोलकर पूछें","बातचीत देखें","माइक बंद करें","समाप्त"],
+  or:["ସ୍କାନ୍ ସରିଲା","ଆପଣ କ’ଣ ଜାଣିବାକୁ ଚାହାନ୍ତି?","ସମ୍ପୂର୍ଣ୍ଣ ଫଳାଫଳ ଦେଖନ୍ତୁ","କହି ପଚାରନ୍ତୁ","କଥାବାର୍ତ୍ତା ଦେଖନ୍ତୁ","ମାଇକ୍ ବନ୍ଦ କରନ୍ତୁ","ଶେଷ"],
+  ml:["സ്കാൻ പൂർത്തിയായി","എന്താണ് അറിയേണ്ടത്?","മുഴുവൻ ഫലം കാണുക","സംസാരിച്ച് ചോദിക്കൂ","സംഭാഷണം കാണുക","മൈക്ക് ഓഫ് ചെയ്യുക","അവസാനിപ്പിക്കുക"],
+  ta:["ஸ்கேன் முடிந்தது","என்ன தெரிந்துகொள்ள விரும்புகிறீர்கள்?","முழு முடிவு","பேசிக் கேளுங்கள்","உரையாடல்","மைக் அணைக்கவும்","முடி"],
+  te:["స్కాన్ పూర్తయింది","ఏం తెలుసుకోవాలి?","పూర్తి ఫలితం","మాట్లాడి అడగండి","సంభాషణ","మైక్ ఆపండి","ముగించు"],
+  kn:["ಸ್ಕ್ಯಾನ್ ಮುಗಿದಿದೆ","ಏನು ತಿಳಿಯಬೇಕು?","ಪೂರ್ಣ ಫಲಿತಾಂಶ","ಮಾತನಾಡಿ ಕೇಳಿ","ಸಂಭಾಷಣೆ","ಮೈಕ್ ಆಫ್ ಮಾಡಿ","ಮುಗಿಸಿ"],
+  mr:["स्कॅन पूर्ण","काय जाणून घ्यायचे आहे?","पूर्ण निकाल","बोलून विचारा","संभाषण पहा","माइक बंद करा","समाप्त"],
+  bn:["স্ক্যান সম্পূর্ণ","কী জানতে চান?","পুরো ফলাফল","মুখে বলুন","কথোপকথন দেখুন","মাইক বন্ধ করুন","শেষ"],
+  gu:["સ્કેન પૂર્ણ","શું જાણવા માંગો છો?","સંપૂર્ણ પરિણામ","બોલીને પૂછો","વાતચીત જુઓ","માઇક બંધ કરો","સમાપ્ત"],
+  pa:["ਸਕੈਨ ਪੂਰਾ","ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?","ਪੂਰਾ ਨਤੀਜਾ","ਬੋਲ ਕੇ ਪੁੱਛੋ","ਗੱਲਬਾਤ ਵੇਖੋ","ਮਾਈਕ ਬੰਦ ਕਰੋ","ਖਤਮ"],
+};
 
 export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, restart}: Props) {
   const rx = scan.documentText;
   const [rxAsk, scanned, warning] = rxLabels[locale];
   if (rx) askLabel = rxAsk;
-  const audio = useMedicineAudio(scan, locale);
-  const {index, asking, answer, player, mic} = audio;
+  const [ready,question,view,speak,conversation,mute,end] = prompts[locale];
+  const prompt = rx && locale === "en" ? "What would you like to check?" : question;
+  const audio = useMedicineAudio(scan,locale,ready+". "+prompt);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const drag = useRef(0);
+  const [replaying,setReplaying] = useState<number>();
+  const [request,setRequest] = useState("");
+  const [showConfirmation,setShowConfirmation] = useState(true);
+  useEffect(()=>{
+    setShowConfirmation(true);
+    const timer = window.setTimeout(()=>setShowConfirmation(false),3000);
+    return ()=>window.clearTimeout(timer);
+  },[scan.scanId,scan.revision]);
+  useLayoutEffect(()=>{ sheet.current?.close(); setRequest(""); },[locale,scan.scanId,scan.revision]);
+  const {index, asking, answer, player, mic, conversationActive, muted} = audio;
   const [all, setAll] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const product = scan.product!;
@@ -56,7 +109,19 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
   const finished = player === "finished";
   const paused = player === "paused" || player === "deferred";
   const busy = loading || speaking || paused;
-  const back = () => audio.back(!all);
+  const thinking = waiting || loading;
+  const state = recording ? "listening" : thinking ? "thinking" : speaking ? "speaking"
+    : mic === "blocked" || mic === "failed" || player === "failed" ? "error" : "idle";
+  const [offLabel, thinkingLabel, cancelLabel, interruptLabel] = voiceLabels[locale];
+  const status = recording ? t.listeningVoice : speaking ? t.ohoSpeaking
+    : mic === "starting" ? conversationLabels[locale][3] : thinking ? thinkingLabel : offLabel;
+  useLayoutEffect(() => {
+    if (rx) mark("rx-render");
+  }, [scan.scanId, scan.revision, rx]);
+  useLayoutEffect(() => {
+    if (answer) mark("voice-answer");
+  }, [answer]);
+
   function mode(readAll: boolean) {
     if (all === readAll) return;
     setAll(readAll);
@@ -84,23 +149,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
     return () => window.clearInterval(timer);
   }, [index, player, guided]);
 
-  const savedScroll = useRef(0);
-  const turn = useRef<HTMLDivElement>(null);
-  function ask() {
-    if (!asking) savedScroll.current = body.current?.scrollTop ?? 0;
-    void audio.ask();
-  }
-  useLayoutEffect(() => {
-    if (!body.current) return;
-    if (asking) {
-      const top = turn.current?.offsetTop ?? 0;
-      body.current.scrollTop = Math.max(0, top - 16);
-    } else {
-      body.current.scrollTop = savedScroll.current;
-      savedScroll.current = 0;
-    }
-  }, [asking,answer,all,index]);
-
+  const ask = () => { setRequest(""); void audio.ask(); };
   const source = learn?.sourceReference && <small>{t.source} · {/^https:\/\//.test(learn.revision) ?
               <a href={learn.revision} target="_blank" rel="noreferrer">{learn.sourceReference}</a> : learn.sourceReference}</small>;
 
@@ -123,19 +172,140 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
     restart();
   }
 
+  const header = <header>
+    <button className="mr-back" aria-label={asking || audio.full ? t.closeBtn : rx ? t.rescanPrescription : t.rescanMedicine}
+      onClick={asking || audio.full ? audio.endConversation : exit}><ArrowLeft/></button>
+    <LanguagePill showGlobe={!audio.full} onOpen={audio.suspend} locale={locale} onChange={changeLanguage}/>
+  </header>;
+
+  if (!audio.full) {
+    const privateReply = rx && answer && !busy && mic==="idle" && !finished && !muted;
+    const privacy = privateNotice[locale];
+    const failed = mic==="blocked" || mic==="failed" || player==="failed";
+    const idle = !waiting && !recording && !busy && !muted;
+    const phase = muted ? "muted" : privateReply && !failed ? "private" : state;
+    const caption = !asking ? ready : failed ? offLabel : privateReply && locale==="en" ? "Private answer"
+      : finished && locale==="en" ? "Your turn" : status;
+    const latest = !asking ? prompt : mic==="blocked" ? locale==="en" ? "Allow microphone access to ask by voice." : guidance[locale].unavailable : mic==="failed" ? l.retry : muted ? l.resume :
+      waiting && request ? request : answer?.text || (failed ? l.retry : recording ? askLabel : thinking ? thinkingLabel : askLabel);
+    const choices = rx ? (["medicine","test","care","unclear"] as const) :
+      (["uses","side_effects","ingredients","precautions"] as const);
+    function openSheet() {
+      if (busy || recording || waiting || conversationActive || muted) audio.suspend();
+      sheet.current?.showModal();
+      const log=sheet.current?.querySelector(".voice-log");
+      if(log) log.scrollTop=log.scrollHeight;
+    }
+    function action() {
+      if (muted) audio.toggleMute();
+      else if (recording) void audio.send();
+      else if (thinking) audio.suspend();
+      else ask();
+    }
+    const label = muted ? l.resume : recording ? t.stopAndSendVoice : thinking ? cancelLabel :
+      speaking ? interruptLabel : !asking ? speak : locale==="en" ? failed ? "Try again" : "Ask another question" : l.again;
+    return <div className="sage-mesh mr voice" lang={locale}>
+      <main data-phase={phase}>
+        <div className="voice-hero">
+          {photo && <img className="voice-hero-image" src={photo} alt="" />}
+          <div className="voice-hero-content">
+            {header}
+            <div className="voice-subject">
+            <span className="voice-confirmation" aria-hidden={!showConfirmation}>
+              <Check size={15} strokeWidth={2.5} aria-hidden="true"/>
+              {rx && locale==="en" ? "Prescription scanned" : ready}
+            </span>
+            <h1>{rx?t.yourPrescription:product.brandName}</h1>
+            <span>{rx ? locale==="en" ? "Some lines may be unclear" : scanned : product.formulation}</span>
+            </div>
+          </div>
+        </div>
+        <div className="voice-stage">
+          {!asking && <div className="voice-intro">
+            <p className="voice-latest" dir="auto" aria-live="polite">{latest}</p>
+          </div>}
+          <button className="voice-wave" onClick={action} aria-label={label}>
+            <span ref={audio.wave} aria-hidden="true">{Array.from({length:27},(_,i)=>{
+              const d=i-13;
+              const h = thinking ? 13 : muted || phase==="private" ? 5 :
+                failed ? 5+15*Math.exp(-d*d/28) : recording || speaking ?
+                8+Math.exp(-d*d/100)*(18+64*Math.cos(d*.44+(recording?1:-.65))**2) :
+                6+48*Math.cos(d*.36)**2*Math.exp(-d*d/90);
+              return <i key={i} style={{height:h,left:"calc(50% + "+(thinking?Math.sign(d)*25:d*9)+"px)",
+                opacity:thinking ? Math.abs(d)>1?0:.7-.28*d : 1-.05*Math.abs(d),animationDelay:d*.11+"s"}}/>;
+            })}</span>
+          </button>
+          {asking && <>
+            <div role="status">{caption}</div>
+            <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>
+          </>}
+          {!asking && <div className="voice-topics">{choices.map(key=>{
+            const title=key==="unclear" ? locale==="en"?"Unclear lines":t.cannotConfirm! :
+              key==="medicine"||key==="test"||key==="care" ? key==="care" && locale==="en" ? "Instructions" :
+              prescriptionHeading(locale,key) : key==="uses"&&locale==="en"?"Uses":l[key];
+            return <button key={key} onClick={()=>{setRequest(title);void audio.choose(key,title);}}>{title}</button>;
+          })}</div>}
+        </div>
+        <footer>
+          {!asking ? <button onClick={audio.openFull}>{view}</button> : <>
+            {player==="failed" && <p role="alert">{guidance[locale].unavailable}</p>}
+            {rx && idle && answer && <small className="voice-privacy">{privacy}</small>}
+          </>}
+          <div className={"mr-actions"+(!asking ? " voice-home-actions" : "")}>
+            {privateReply
+              ? <button className="voice-end" aria-label={t.closeBtn} onClick={audio.endConversation}><X/></button>
+              : idle && answer
+                ? <button className="mr-replay" aria-label={rx?t.listen:l.replay}
+                    onClick={()=>void audio.replay(answer,true)}>{rx?<Volume2/>:<RotateCcw/>}</button>
+                : asking
+                  ? <button className="voice-end" aria-label={end} onClick={audio.endConversation}><X/></button>
+                  : <span className="voice-action-placeholder" aria-hidden="true"/>}
+            <button className="mr-ask" onClick={privateReply ? ()=>void audio.replay(answer,true) : action}>
+              {privateReply?<Volume2/>:recording?<Square/>:thinking?<X/>:<Mic/>}
+              {privateReply ? locale==="en"?"Read aloud":t.listen : label}
+            </button>
+            {recording || conversationActive && !muted && !waiting && !privateReply
+              ? <button className="voice-mute" aria-label={mute} onClick={audio.toggleMute}><MicOff/></button>
+              : !!audio.history.length
+              ? <button className="voice-conversation" aria-label={conversation} aria-haspopup="dialog" onClick={openSheet}>
+                  <MessageSquare/>
+                </button>
+              : <span className="voice-action-placeholder" aria-hidden="true"/>}
+          </div>
+        </footer>
+        {asking && <dialog ref={sheet} onClose={()=>{if(busy)audio.cancel();}} aria-labelledby="voice-title" onClick={e=>{if(e.target===e.currentTarget)sheet.current?.close();}}>
+          <div className="mr-sheet">
+            <div className="mr-title" onTouchStart={e=>{drag.current=e.touches[0]!.clientY;}}
+              onTouchEnd={e=>{if(e.changedTouches[0]!.clientY-drag.current>50)sheet.current?.close();}}>
+              <h2 id="voice-title">{conversation}</h2><button aria-label={t.closeBtn} onClick={()=>sheet.current?.close()}><X/></button>
+            </div>
+            <div className="voice-log">{rx && <small>{privacy}</small>}{audio.history.map((item,i)=><article key={i}>
+              <strong>{t.youSaid}</strong><p dir="auto">{item.transcript}</p>
+              <div className="mr-title"><strong>Oho</strong>
+                <button aria-label={(busy && replaying===i ? cancelLabel : t.listen)+" "+(i+1)} onClick={()=>{
+                  if(busy && replaying===i) audio.cancel();
+                  else { setReplaying(i); void audio.replay(item); }
+                }}>
+                  {busy && replaying===i?<Square/>:<Volume2/>}</button></div>
+              <p dir="auto">{item.text}</p>
+            </article>)}</div>
+            <button className="mr-ask" onClick={()=>{sheet.current?.close();ask();}}><Mic/>{l.again}</button>
+          </div>
+        </dialog>}
+      </main>
+    </div>;
+  }
+
   return <div className="sage-mesh mr" lang={locale}>
     <main>
-      <header>
-        <button className="mr-back" aria-label={rx ? t.rescanPrescription : t.rescanMedicine} onClick={exit}><ArrowLeft/></button>
-        <LanguagePill onOpen={audio.pauseForLanguage} onDismiss={audio.dismissLanguage} locale={locale} onChange={changeLanguage}/>
-      </header>
+      {header}
       <div className="mr-pack">
         {rx ? <><div className="mr-doc-icon"><FileText/></div>
           <div><h1>{t.yourPrescription}</h1><span>{scanned}</span></div></> : <>
-        <img src={photo} alt=""/>
+        {photo && <img src={photo} alt=""/>}
         <div><h1 title={product.brandName}>{product.brandName}</h1><span>{product.formulation}</span></div></>}
-        <button className="mr-info" aria-label={l.precautions + " · " + t.source}
-          aria-haspopup="dialog" onClick={showInfo}><Info/></button>
+        {!asking && <button className="mr-info" aria-label={l.precautions + " · " + t.source}
+          aria-haspopup="dialog" onClick={showInfo}><Info/></button>}
       </div>
       <dialog ref={info} aria-labelledby="mr-info-title" onClick={event => {
         if (event.target === event.currentTarget) info.current?.close();
@@ -151,8 +321,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
           <small>{t.generalInfoFooter}</small></>}
         </div>
       </dialog>
-      {asking ? <div className="mr-title"><strong>{askLabel}</strong>
-        <button onClick={back} aria-label={t.closeBtn}><X/></button></div> : rx ? null :
+      {asking || rx ? null :
         <div className="mr-modes">
           <button aria-pressed={!all} onClick={() => mode(false)}>{l.guided}</button>
           <button aria-pressed={all} onClick={() => mode(true)}>{l.all}</button>
@@ -200,24 +369,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
             </div>)}
           </div>
           <div className="mr-count">{index+1} / {steps.length}</div>
-        </> : <div className="mr-body" ref={body} tabIndex={0} data-chat={asking}>
-          {asking ? <>
-            {audio.history.map((item,i) => <div key={i} className="mr-history">
-              {item.transcript && <div className="mr-bubble">{t.youSaid} “{item.transcript}”</div>}
-              {item.text ? <p>{item.text}</p> : item.topic === "refer" || item.topic === "clarify"
-                ? <p>{t.checkPharmacist}</p> : <><h2>{l[item.topic]}</h2>{content(item.topic)}</>}
-            </div>)}
-            <div ref={turn} aria-live="polite" className="mr-turn" key={answer ? "answer" : "listen"}>
-              {answer?.transcript && <div className="mr-bubble">{t.youSaid} “{answer.transcript}”</div>}
-              {answer ? <>
-                <h2>{answer.topic === "refer" || answer.topic === "clarify" ? "OhoMed" : l[answer.topic]}</h2>
-                {answer.text ? <p>{answer.text}</p> : answer.topic === "refer" || answer.topic === "clarify" ?
-                  <p>{t.checkPharmacist}</p> : content(answer.topic)}
-              </> : <p>{recording ? t.listeningVoice : waiting ? conversationLabels[locale][mic === "sending" ? 2 : 3] : mic === "failed" ? l.retry : t.tapToSpeak}</p>}
-            </div>
-            {!answer && !waiting && !rx && <div className="mr-topics">{topics.map(topic =>
-              <button key={topic} onClick={() => audio.respond({topic})}>{l[topic]}</button>)}</div>}
-          </> : <>
+        </> : <div className="mr-body" ref={body} tabIndex={0}>
             {[...steps,"side_effects" as const].map(key => {
               const current = audio.single === key && busy;
               const Icon = current ? speaking ? Pause : loading ? LoaderCircle : Play : Volume2;
@@ -231,22 +383,11 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
             })}
             {source}
             <small>{t.generalInfoFooter}</small>
-          </>}
         </div>}
       </div>
       <footer>
         {player === "failed" && <p role="alert">{guidance[locale].unavailable}</p>}
-        {(recording || waiting) ? (
-          <div className="mr-audio" data-state={mic}>
-            <span className="mr-visual" ref={audio.wave} aria-hidden="true">
-              {recording ? <Wave/> : <Dots/>}
-            </span>
-          </div>
-        ) : asking && answer && !busy ? (
-          <button className="mr-continue" onClick={back}>
-            <ArrowLeft/>{rx ? t.yourPrescription : all ? l.all : l.resume + " · " + l[section]}
-          </button>
-        ) : (!asking || answer) && (!reading || busy) && (
+        {(!reading || busy) && (
           <div className="mr-audio mr-playback" data-state={player}>
             <button className="mr-player" data-state={player} onClick={audio.toggle} aria-label={control}>
               <span className="mr-player-icon" aria-hidden="true">
@@ -264,12 +405,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
               onClick={audio.changeSpeed}>{audio.slow ? "0.8×" : "1×"}</button>
           </div>
         )}
-        <button className="mr-ask" disabled={waiting} aria-busy={waiting}
-          aria-label={mic === "sending" ? t.stopAndSendVoice : mic === "starting" ? askLabel : undefined}
-          onClick={() => recording ? audio.send() : ask()}>
-          {recording ? <><Square fill="currentColor"/>{t.stopAndSendVoice}</> :
-            waiting ? <LoaderCircle className="mr-spin"/> : <><Mic/>{asking ? l.again : askLabel}</>}
-        </button>
+        <button className="mr-ask" onClick={ask}><Mic/>{askLabel}</button>
       </footer>
     </main>
   </div>;

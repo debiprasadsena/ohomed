@@ -46,6 +46,29 @@ describe("Sarvam request contracts with simulated responses", () => {
     vi.unstubAllEnvs();
   });
   const photo = { imageBase64:"AA==",mimeType:"image/jpeg",locale:"en",mode:"mixed",scanMode:"prescription" } as const;
+  it("traces a timeout separately from fallback rejection without retaining text",async()=>{
+    http.mockRejectedValueOnce(new DOMException("private details","AbortError"))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+        lines:["private details"],isPrescription:false,
+      })}}]}));
+    const trace = vi.fn();
+    const doc = await sarvamClient.parseDocument({...photo,locale:"ml",trace});
+    expect(doc.lines).toEqual([]);
+    expect(trace.mock.calls.map(([stage])=>stage)).toContain("ocr-timeout");
+    expect(trace).toHaveBeenCalledWith("fallback-lines",1);
+    expect(JSON.stringify(trace.mock.calls)).not.toContain("private details");
+  });
+  it("distinguishes successful OCR from insufficient evidence",async()=>{
+    http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+      .mockResolvedValueOnce(Response.json({status:"completed"}))
+      .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text:"Foil"}]}]})))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"subject":"other"}'}}]}));
+    const trace = vi.fn();
+    await sarvamClient.parseDocument({...photo,trace});
+    expect(trace).toHaveBeenCalledWith("ocr-lines",1);
+    expect(trace).toHaveBeenCalledWith("insufficient");
+    expect(trace).not.toHaveBeenCalledWith("fallback-start");
+  });
   it.each(["", "Naxdom 500", "Rx Paracetamol 500 mg", "Foil"])(
     "checks the actual photo before dismissing sparse OCR: %s", async text => {
       http.mockResolvedValueOnce(Response.json({job_id:"id"}))
@@ -194,6 +217,12 @@ describe("Sarvam request contracts with simulated responses", () => {
       utterance:"And side effects?",previousTopic:"uses",
     });
   });
+  it.each([["test",0.94,"test"],["care",0.6,"clarify"],["uses",1,"clarify"]] as const)(
+    "restricts prescription topics (%s)", async (choice,confidence,expected) => {
+      http.mockResolvedValue(Response.json({answers:{topic:{choice,confidence}}}));
+      expect(await sarvamClient.classifyQuestion("ഏതൊക്കെ പരിശോധനകൾ?",true)).toBe(expected);
+    },
+  );
   it.each([["uses",0.95,"uses"],["side_effects",0.4,"clarify"],["refer",0.6,"refer"],["dose",1,"clarify"]] as const)(
     "limits Prism output to an allowed topic (%s)", async (choice,confidence,expected) => {
       http.mockResolvedValue(Response.json({answers:{topic:{choice,confidence}}}));

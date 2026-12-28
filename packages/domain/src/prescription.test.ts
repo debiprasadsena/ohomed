@@ -44,3 +44,33 @@ it("separates scheduled brands from laboratory readings", () => {
   expect(scan("Hospital\nPatient: Demo\nGlucose 100 mg/dL").documentText).toBeUndefined();
   expect(scan("Rx\nExample 500\n1-0-1\nGlucose 100 mg/dL").documentText).toBe("Example 500\n1-0-1");
 });
+
+it("does not copy arbitrary OCR text after a clinical section", () => {
+  const result = scan([
+    "Rx",
+    "Medicines:",
+    "Tab Example 10 mg",
+    "1-0-1",
+    "Patient education leaflet text that is not an instruction",
+    "Tests: CBC",
+    "Advice: rest",
+  ].join("\n"));
+  expect(result.documentSections).toEqual([
+    {kind:"medicine",lines:["Tab Example 10 mg","1-0-1"]},
+    {kind:"test",lines:["CBC"]},
+    {kind:"care",lines:["rest"]},
+  ]);
+});
+
+it("removes dates from lab lines and combines repeated lab sections", () => {
+  const result = scan([
+    "Rx",
+    "Tests: CBC - 12/04/2026",
+    "TSH",
+    "Lab tests:",
+    "HbA1c | 2026-04-12",
+  ].join("\n"));
+  expect(result.documentSections).toEqual([
+    {kind:"test",lines:["CBC","TSH","HbA1c"]},
+  ]);
+});

@@ -5,11 +5,12 @@ import { ScanProgress, ScanRetry } from "./components/ScanFeedback";
 import { guidanceLabel, scanLabels } from "./components/scanLabels";
 import { MedicineResult } from "./components/MedicineResult";
 import { detectGtin } from "./lib/barcode";
+import { mark, trial } from "./lib/trial";
 import { createPortraitCheck, hasGlare, hasWrittenPage, printRegion } from "./lib/quality";
 import { ScanGuidance, confirmCapture, type Cue } from "./lib/scanGuidance";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, AudioLines, Camera, Check, FlipHorizontal2, Focus, Hand, ZoomIn, Sun, FileText, Image as ImageIcon, Mic, Pill, RotateCcw, ScanLine, Square, Upload, Volume2, VolumeX, X } from "lucide-react";
-import { noMoreViews, stripText, missingSubject, type ScanTarget, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse, type VoiceTopic } from "@ohomed/contracts";
+import { noMoreViews, stripText, missingSubject, prescriptionHeading, type ScanTarget, guidance, UI_TRANSLATIONS, type LocaleCode, type ScanStateResponse, type VoiceTopic } from "@ohomed/contracts";
 import { AnimatedSymbol } from "./components/AnimatedSymbol";
 import { MedicineMagnifierLoader } from "./components/MedicineMagnifierLoader";
 import { LanguagePill } from "./components/LanguagePill";
@@ -99,6 +100,12 @@ const VALID_LOCALES: LocaleCode[] = [
   "gu",
   "pa",
 ];
+
+const SAMPLE_STRENGTHS: Record<string, string> = {
+  sample_clear_otc: "500 mg",
+  sample_lookalike_conflict: "850 mg",
+  sample_handwritten_rx: "500 mg",
+};
 const uiMemoryCache = new Map<LocaleCode, Record<string, string>>([["en", DEFAULT_STRINGS]]);
 
 function getSavedLocale(): LocaleCode | null {
@@ -159,6 +166,7 @@ export function App() {
   const [phase, setPhase] = useState<"loading" | "onboarding" | "home" | "camera" | "scan">("loading");
 
   const [activeScan, setActiveScan] = useState<ScanStateResponse | null>(null);
+  const [isSampleScan, setIsSampleScan] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -173,8 +181,9 @@ export function App() {
   const [lastScanMode, setLastScanMode] = useState<"pack" | "prescription">("pack");
   const [headerHidden, setHeaderHidden] = useState(false);
 
-  const usesVoiceResult = (scan: ScanStateResponse, mode?: string, photo?: string | null) =>
-    scan.status === "identified" && scan.product && (scan.documentText || (mode === "pack" && photo)) &&
+  const usesVoiceResult = (scan: ScanStateResponse, mode?: string, photo?: string | null, sample = false) =>
+    scan.status === "identified" && scan.product &&
+    (scan.documentText || (mode === "pack" && photo) || sample) &&
     scan.personalPrescription?.verificationState !== "simulated_verified";
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const guideBoxRef = useRef<HTMLDivElement | null>(null);
@@ -436,6 +445,8 @@ export function App() {
     const readyAfter = Date.now() + (followUp ? 3000 : 0);
     if (!followUp) lastFrame.current = null;
     let best: ReturnType<typeof cameraController.capture> = null;
+    const compareFrames = trial && import.meta.env.VITE_OHO_RX_BEST === "1";
+    let page: {score:number; canvas:HTMLCanvasElement; reference:Uint8Array} | undefined;
 
     const timer = window.setInterval(() => {
       if (cancelled || capturing || scanPending.current || !ctx || !videoRef.current) return;
@@ -488,6 +499,7 @@ export function App() {
           if (!change.changed) return;
         }
         rejectedFrame.current = null;
+        page = undefined;
         setWrongCamera(false);
         prevLuma = null;
         steadyCount = 0;
@@ -550,11 +562,23 @@ export function App() {
         if (!isSteady) setCaptureHint(guidance[locale].steady);
         else if (!hasDetail) setCaptureHint(followUp ? null : guidance[locale].closer);
       }
+      if (documentMode && trial) {
+        if ((!hasDetail || !isSteady) && (steadyCount || warmup % 5 === 2)) {
+          mark(hasDetail ? "rx-motion" : "rx-no-page");
+        }
+      }
       if (hasDetail && isSteady) {
         setCaptureHint(null);
         steadyCount += 1;
         setPackReady(true);
-        if (cameraTarget === "pack") {
+        if (documentMode && compareFrames) {
+          const canvas = cameraController.snapshot(v, null, 1440);
+          const score = canvas ? cameraController.writingScore(canvas) : 0;
+          mark("rx-page", {sample:steadyCount,score});
+          if (canvas && (!page || score >= page.score)) page = {score, canvas, reference:reference()};
+        } else if (documentMode) {
+          mark("rx-page", {sample:steadyCount});
+        } else if (cameraTarget === "pack") {
           const candidate = cameraController.capture(v, guideBoxRef.current, followUp ? 1440 : 1080);
           if (candidate && (!best || candidate.sharpness > best.sharpness)) best = candidate;
         }
@@ -562,13 +586,15 @@ export function App() {
           // A blurry frame should not permanently disable automatic capture.
           capturing = true;
           steadyCount = 0;
-          const frame = best;
-          const captured = reference();
+          const frame = page ? cameraController.encode(page.canvas,1440,true) : best;
+          const captured = page?.reference ?? reference();
+          page = undefined;
           if (frame && !frame.isBlurry) lastFrame.current = captured;
           best = null;
           void handleCaptureRef.current(frame, captured).finally(() => { capturing = false; });
         }
       } else {
+        page = undefined;
         best = null;
         steadyCount = 0;
         setPackReady(false);
@@ -613,7 +639,8 @@ export function App() {
         ? await Promise.race([detectGtin(params.imageDataUrl),
             new Promise<undefined>(resolve => setTimeout(resolve, 120))]) : undefined;
       if (generation !== scanGeneration.current) return;
-      const scan = await apiClient.createScan({
+      if (scanMode === "prescription") mark("rx-request");
+      let scan = await apiClient.createScan({
         gtin,
         source: params.source,
         previous: scanMode === "pack" && followUp
@@ -626,6 +653,14 @@ export function App() {
       }, request.signal);
       if (params.source === "camera") await coach.finish();
       if (generation !== scanGeneration.current) return;
+      const sampleStrength = params.sampleId ? SAMPLE_STRENGTHS[params.sampleId] : undefined;
+      if (params.source === "sample" && sampleStrength && scan.question?.id === "q-visible-strength") {
+        scan = await apiClient.submitAnswer(scan.scanId, {
+          questionId: scan.question.id,
+          revision: scan.revision,
+          answerValue: sampleStrength,
+        });
+      }
       if (scan.uncertainty?.reasonCode === "wrong_subject" || scan.uncertainty?.reasonCode === "unclear_subject") {
         setPreviewImageUri(previewImageUri);
         lastFrame.current = null;
@@ -633,6 +668,7 @@ export function App() {
         return;
       }
       clearRejection();
+      setIsSampleScan(params.source === "sample");
       setLastScanMode(
         scanMode ?? (params.sampleId === "sample_handwritten_rx" ? "prescription" : "pack")
       );
@@ -644,7 +680,9 @@ export function App() {
       }
       setPhase("scan");
       const retryGuidance = scan.question?.id.startsWith("pack-") || scan.status === "unresolved";
-      if ((!retryGuidance || scanVoice) && !usesVoiceResult(scan, scanMode, params.imageUri)) void playScanAudio(scan);
+      if ((!retryGuidance || scanVoice) && !usesVoiceResult(scan, scanMode, params.imageUri, params.source === "sample")) {
+        void playScanAudio(scan);
+      }
     } catch (err) {
       if (generation !== scanGeneration.current) return;
       setPreviewImageUri(previewImageUri);
@@ -669,6 +707,7 @@ export function App() {
     setError(null);
     setCameraError(null);
     try {
+      mark("rx-attach");
       const updated = await apiClient.attachPrescription(activeScan.scanId, {
         revision: activeScan.revision,
         prescriptionDataUrl: dataUrl,
@@ -713,9 +752,11 @@ export function App() {
       else setError(message);
       return;
     }
+    if (target === "prescription") mark("rx-upload");
     const prepared = await prepareUpload(picked.dataUrl, target === "pack");
     if (generation !== scanGeneration.current) return;
     if (!prepared) {
+      if (target === "prescription") mark("rx-blur");
       const msg = labels.clearer;
       if (phase === "camera") { setScanFailed(true); setCaptureHint(msg); }
       else setError(msg);
@@ -741,6 +782,7 @@ export function App() {
   const handleCapture = async (best?: ReturnType<typeof cameraController.capture>, automaticFrame?: Uint8Array) => {
     if (!videoRef.current) return;
     const isDoc = cameraTarget === "prescription";
+    if (isDoc) mark(automaticFrame ? "rx-auto" : "rx-manual");
     const maxDim = isDoc || followUp ? 1440 : 1080;
     const frame = best ?? cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
     setPackReady(false);
@@ -980,6 +1022,7 @@ export function App() {
     setCameraError(null);
     setCaptureHint(null);
     setActiveScan(null);
+    setIsSampleScan(false);
     setPreviewImageUri(null);
     setAudioError(false);
     setCameraTarget("pack");
@@ -1050,6 +1093,7 @@ export function App() {
 
   if (phase === "scan" && wrongResult) {
     return <SubjectFeedback autoSpeak={scanVoice} unclear={unclear} target={wrongResult.target} detectedSubject={wrongResult.detectedSubject} locale={locale} close={restartToHome}
+      upload={wrongResult.target === "prescription" ? () => void handleUpload("prescription") : undefined}
       switchTarget={target => {
         restartScan("camera");
         setCameraTarget(target);
@@ -1165,7 +1209,8 @@ export function App() {
     </>;
   }
 
-  if (phase === "scan" && activeScan && usesVoiceResult(activeScan, lastScanMode, previewImageUri)) {
+  if (phase === "scan" && activeScan &&
+      usesVoiceResult(activeScan, lastScanMode, previewImageUri, isSampleScan)) {
     return <MedicineResult key={activeScan.scanId + ":" + activeScan.revision}
       scan={activeScan} photo={previewImageUri ?? ""} locale={locale} askLabel={askLabel[locale]}
       changeLanguage={next => { if (next !== locale) setLocale(next); }}
@@ -1425,13 +1470,18 @@ export function App() {
                     <span className="med-row__val">{activeScan.product.brandName}</span>
                   </div>
                 ) : null}
-                <div className="med-row">
-                  <span className="med-row__key">{activeScan.documentText ? t("uploadPrescription") : t("directions")}</span>
-                  <span className="med-row__val" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
-                    {activeScan.documentText ?? activeScan.personalPrescription?.dose ??
-                      activeScan.product.genericIngredients.map((i) => i.name).join(", ")}
-                  </span>
-                </div>
+                {activeScan.documentText ? activeScan.documentSections?.map(({kind, lines}) => (
+                  <div className="med-row" key={kind}>
+                    <span className="med-row__key">{prescriptionHeading(locale, kind)}</span>
+                    <span className="med-row__val" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>
+                      {lines.join("\n")}
+                    </span>
+                  </div>
+                )) : <div className="med-row">
+                  <span className="med-row__key">{t("directions")}</span>
+                  <span className="med-row__val">{activeScan.personalPrescription?.dose ??
+                    activeScan.product.genericIngredients.map((i) => i.name).join(", ")}</span>
+                </div>}
               </div>
 
               {activeScan.documentText && <p className="med-card__note">{activeScan.learn?.precautions[0]}</p>}

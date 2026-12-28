@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mediaPlayer } from "./media";
+import { mediaPlayer, voiceRecorder } from "./media";
+import { pauseMs } from "./trial";
 
 let source: TestSource | undefined;
 const received: number[] = [];
@@ -43,11 +44,65 @@ function setup(streaming: boolean) {
 }
 
 afterEach(() => {
+  voiceRecorder.cancel();
+  vi.useRealTimers();
   mediaPlayer.stop();
   source = undefined;
   received.length = 0;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+async function recording() {
+  vi.useFakeTimers();
+  let level = 0;
+  const stop = vi.fn();
+  vi.stubGlobal("window",{isSecureContext:true,setInterval,clearInterval,setTimeout,clearTimeout});
+  vi.stubGlobal("navigator",{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop}]})}});
+  vi.stubGlobal("MediaRecorder",class {start() {} stop() {}});
+  vi.stubGlobal("AudioContext",class {
+    state = "running";
+    createMediaStreamSource() {return {connect() {}};}
+    createAnalyser() {return {getByteTimeDomainData(buf:Uint8Array) {buf.fill(128+level);}};}
+    async close() {}
+  });
+  const send = vi.fn();
+  const silent = vi.fn(()=>voiceRecorder.cancel());
+  await voiceRecorder.start(send,undefined,silent);
+  return {send,silent,stop,sample(value:number,ms:number) {level=value;vi.advanceTimersByTime(ms);}};
+}
+
+it("discards silence and a single click at the recording limit",async()=>{
+  const r=await recording();
+  r.sample(15,150);
+  r.sample(0,15000);
+  expect(r.silent).toHaveBeenCalledOnce();
+  expect(r.send).not.toHaveBeenCalled();
+  expect(r.stop).toHaveBeenCalledOnce();
+});
+
+it("allows a mid-question pause and auto-sends only once",async()=>{
+  const r=await recording();
+  r.sample(9,450);
+  r.sample(0,600);
+  r.sample(10,300);
+  r.sample(0,pauseMs-150);
+  expect(r.send).not.toHaveBeenCalled();
+  r.sample(0,150);
+  expect(r.send).toHaveBeenCalledOnce();
+  r.sample(0,15000);
+  expect(r.send).toHaveBeenCalledOnce();
+  expect(r.silent).not.toHaveBeenCalled();
+});
+
+it("cancels pending voice detection when leaving chat",async()=>{
+  const r=await recording();
+  r.sample(10,450);
+  voiceRecorder.cancel();
+  r.sample(0,16000);
+  expect(r.send).not.toHaveBeenCalled();
+  expect(r.silent).not.toHaveBeenCalled();
+  expect(r.stop).toHaveBeenCalledOnce();
 });
 
 it("appends the first MP3 chunk before the producer finishes", async () => {

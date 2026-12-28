@@ -4,7 +4,7 @@
 
 **Scan it. Hear it. Understand it.**
 
-OhoMed is an accessible, voice-and-touch medicine companion built with **Sarvam AI** for a progressive rural India (created for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)). Scan the printed side of a medicine pack and hear the result in your language. The camera asks for another view when the label is incomplete.
+OhoMed is an accessible, voice-and-touch medicine companion built with **Sarvam AI** for a progressive rural India (created for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon)). Scan a medicine pack or prescription, then ask a question in your language or tap a topic. The camera asks for another view when the label is incomplete.
 
 The current catalogue contains **200 branded medicine products**. This is the number of distinct brand-strength-form records that OhoMed can try to recognise; it is not a count of every medicine sold in India or a market-share ranking. Several brands can share one ingredient monograph. The catalogue is an expanding starter set, not a complete list of India's essential medicines.
 
@@ -57,9 +57,11 @@ See the [change log](CHANGELOG.md) for updates since the last push and the resul
 
 ## Voice questions and documents
 
-After a pack match, tap the microphone to ask about the current medicine. Saaras v4 transcribes mixed-language speech with catalogue keyterms. Prism chooses a bounded topic. The API reads general uses, precautions or side effects from the current record. Unclear speech prompts clarification and personal dosing requests route to professional advice. No voice answer can change a pack match. The microphone records one turn at a time.
+After a successful scan, OhoMed asks what you want to know. Tap a topic, choose **Ask by voice**, or open **View full result**. The microphone records one question at a time. Pause to submit or tap **Send**. The message icon opens the conversation history, where you can replay a specific answer.
 
-Prescription scans display unverified text in page and block order. Check it against the original. Automatic speech plays a caution. Tapping Listen requests private playback of the transcription in its original wording. Partial document results and oversized PDFs require another upload.
+**Medicine packs.** Ask about uses, side effects, ingredients or precautions. Saaras v4 transcribes mixed-language questions with catalogue keyterms. Prism selects a supported topic, and the API uses the matched record to answer. You can interrupt playback to ask a follow-up. Unclear speech prompts clarification, and personal dosing questions route to professional advice. Voice questions cannot change the pack match.
+
+**Prescriptions.** The summary groups selected lines under medicines, lab tests and instructions. It can omit unclear text and dates from test lines. Check the original document for the complete wording and timing. Answers stay silent until you choose **Read aloud** or a playback icon. Use headphones or listen in private.
 
 Run `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test` to exercise API handlers without a localhost listener. Run `node --import tsx scripts/benchmark-speech.ts` only for live benchmarking. It uses Sarvam credits for a public example in all 11 languages. The gap measures first server-side audio availability after localized screen data is ready, excluding capture, recognition, browser buffering and speaker output.
 

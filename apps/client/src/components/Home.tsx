@@ -63,7 +63,7 @@ export function Home({locale,changeLanguage,labels:t,greeting,samples,sample,ope
   return <main className="oh-home" lang={locale}>
     <header>
       <span className="wordmark">OhoMed</span>
-      <LanguagePill locale={locale} onChange={changeLanguage}/>
+      <LanguagePill showGlobe locale={locale} onChange={changeLanguage}/>
     </header>
     <div className="oh-welcome">
       <p>{greeting}</p>

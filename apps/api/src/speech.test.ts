@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { evaluateScan } from "@ohomed/domain";
 import { localizeScanResponse } from "./i18n/translator.js";
 import { sarvamClient } from "./sarvam/client.js";
-import { speechClip } from "./speech.js";
+import { speechClip, turnSpeech } from "./speech.js";
 import { createSession, getSession, signSessionToken, type StoredScanSession } from "./store.js";
 
 const request = {scanId:"speech", locale:"or", speed:"normal", section:"product"} as const;
@@ -24,6 +24,7 @@ it("shares screen translations and audio while retaining exact catalogue amounts
   await localizeScanResponse(scan,"or");
   while (!clip.done) await clip.changed;
   expect(clip.failed).toBe(false);
+  expect(turnSpeech(clip.narration!,request,true)).toBe(clip);
   expect(synth).toHaveBeenCalledTimes(1);
   expect(synth.mock.calls[0]?.[0].text).toContain("Naproxen 500 mg, Domperidone 10 mg");
   const lines = translate.mock.calls.map(([arg]) => arg.text);
@@ -79,4 +80,15 @@ it("keeps an unlisted label literal in Malayalam on screen and in speech", async
   expect(synth.mock.calls[0]?.[0].text).toBe(
     [panel.heading, panel.explanation, panel.nextUsefulAction].join(" ")
   );
+});
+
+it("replays private turns verbatim without translating or sharing them", async () => {
+  const translate = vi.spyOn(sarvamClient,"translateText");
+  const synth = vi.spyOn(sarvamClient,"streamSpeech").mockImplementation(async () =>
+    new ReadableStream({start(c) { c.enqueue(new Uint8Array([1])); c.close(); }}));
+  const text = "ପରୀକ୍ଷା\nCBC";
+  const first = turnSpeech(text,request);
+  expect(turnSpeech(text,request)).not.toBe(first);
+  expect(translate).not.toHaveBeenCalled();
+  expect(synth).toHaveBeenCalledWith(expect.objectContaining({text,locale:"or"}));
 });

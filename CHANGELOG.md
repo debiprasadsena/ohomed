@@ -1,5 +1,21 @@
 # OhoMed change log
 
+## 28 December 2026 · Voice conversations and prescription scanning
+
+Local changes, unreleased.
+
+### What changed
+
+- Added a short spoken prompt after a successful scan. Users can tap a topic, ask by voice or open the full result.
+- Added a centered waveform, microphone controls, playback interruption and a conversation sheet with replay for individual answers.
+- Added ingredient questions and follow-ups tied to the current scan. Prescription answers require an explicit playback action before they are spoken.
+- Updated prescription capture to score detail in the writing area. The summary groups medicines, lab tests and instructions, removes duplicate lines and filters dates from test lines.
+- Blended the captured image into the header and added a temporary scan confirmation. Home and both voice screens now share the same language selector.
+
+### Verification
+
+All 175 tests passed with `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test`. Workspace type checks passed. Live voice latency, speaker echo and recognition of handwritten prescriptions still need testing on physical devices.
+
 ## 27 December 2026 · Catalogue and onboarding release
 
 This release is included in commit `12d10b3` on `main`.

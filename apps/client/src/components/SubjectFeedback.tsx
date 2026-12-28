@@ -4,9 +4,9 @@ import { missingSubject, UI_TRANSLATIONS, type LocaleCode, type ScanTarget } fro
 import { apiClient } from "../lib/api";
 import { mediaPlayer } from "../lib/media";
 
-export function SubjectFeedback({target, detectedSubject, locale, close, retry, switchTarget, unclear, autoSpeak}: {
+export function SubjectFeedback({target, detectedSubject, locale, close, retry, upload, switchTarget, unclear, autoSpeak}: {
   autoSpeak: boolean; unclear: boolean; target: ScanTarget; detectedSubject?: ScanTarget; locale: LocaleCode;
-  close: () => void; retry: () => void; switchTarget?: (target: ScanTarget) => void;
+  close: () => void; retry: () => void; upload?: () => void; switchTarget?: (target: ScanTarget) => void;
 }) {
   const t = UI_TRANSLATIONS[locale];
   const reason = missingSubject(target,locale,"",1,unclear,detectedSubject).uncertainty!;
@@ -41,6 +41,9 @@ export function SubjectFeedback({target, detectedSubject, locale, close, retry, 
         <button className={detectedSubject ? "scan-listen" : "btn-primary"} onClick={retry}><Camera size={20}/>
           {target === "pack" ? t.rescanMedicine : t.rescanPrescription}
         </button>
+        {target === "prescription" && upload && <button className="scan-listen" onClick={upload}>
+          <FileText size={20}/>{t.uploadPhoto}
+        </button>}
       </div>
     </main>
   </div>;

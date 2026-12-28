@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown, Globe, X } from "lucide-react";
 import { LANGUAGE_CAPABILITIES, UI_TRANSLATIONS, type LocaleCode } from "@ohomed/contracts";
 import { languageText, locales, PreviewIcon, useLanguagePreview } from "./LanguagePreview";
 
@@ -8,10 +8,11 @@ interface LanguagePillProps {
   locale: LocaleCode;
   onChange: (locale:LocaleCode)=>void;
   onOpen?: ()=>void;
+  showGlobe?: boolean;
   onDismiss?: ()=>void;
 }
 
-export function LanguagePill({locale,onChange,onOpen,onDismiss}:LanguagePillProps) {
+export function LanguagePill({locale,onChange,onOpen,onDismiss,showGlobe}:LanguagePillProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open,setOpen] = useState(false);
   const [draft,setDraft] = useState(locale);
@@ -36,6 +37,7 @@ export function LanguagePill({locale,onChange,onOpen,onDismiss}:LanguagePillProp
         active?.focus({preventScroll:true});
         active?.scrollIntoView({block:"nearest"});
       }}>
+      {showGlobe && <Globe size={16} aria-hidden="true"/>}
       <span>{name}</span><ChevronDown size={15} strokeWidth={2.2}/>
     </button>
     {createPortal(<dialog ref={dialog} className="lp-dialog" aria-labelledby="lp-title"
