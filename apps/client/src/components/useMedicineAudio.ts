@@ -168,7 +168,10 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     answerRef.current = result;
     setAnswer(result);
     setHistory(previous => [...previous,result]);
-    if (!documentText) void replay(result,true);
+    // Starting a voice turn is consent to hear its spoken answer. This also
+    // applies to prescription conversations, which previously stopped after
+    // rendering the private reply and required a second tap.
+    if (!documentText || conversationRef.current) void replay(result,true);
   }
 
   async function choose(choice:NonNullable<VoiceAnswerRequest["choice"]>,label:string) {
@@ -210,6 +213,8 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
 
   async function ask() {
     if (document.hidden || mutedRef.current) return;
+    conversationRef.current = true;
+    setConversationActive(true);
     cancel();
     setFull(false);
     setSingle(undefined);

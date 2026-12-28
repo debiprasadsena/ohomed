@@ -157,6 +157,8 @@ function writeCachedUi(loc: LocaleCode, strings: Record<string, string>) {
   return merged;
 }
 
+const introDuration = 2050;
+
 export function App() {
   const savedOnBoot = useRef<LocaleCode | null>(getSavedLocale());
   const [locale, setLocaleState] = useState<LocaleCode>(() => savedOnBoot.current ?? "en");
@@ -367,7 +369,7 @@ export function App() {
     }
     const timer = setTimeout(() => {
       setPhase(saved ? "home" : "onboarding");
-    }, saved ? 2500 : 2650);
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : introDuration);
     return () => clearTimeout(timer);
   }, []);
 
@@ -1136,7 +1138,7 @@ export function App() {
   if (phase === "loading") {
     return (
       <div className="sage-mesh">
-        <div className="page-shell" style={{ justifyContent: "center", alignItems: "center" }}>
+        <div className="page-shell app-intro" style={{ justifyContent: "center", alignItems: "center", animationDuration: `${introDuration}ms` }}>
           <AnimatedSymbol mode="loading" />
           <p style={{ fontSize: 16, fontWeight: 600, color: "var(--primary)" }}>
             {t("loaderText")}
@@ -1242,7 +1244,7 @@ export function App() {
               <button className="camera-hint" data-missing={showMissing || captureHint===words.light}
                 disabled={busy || !!cameraError || picking}
                 aria-label={hint+" · "+t("listen")} onClick={()=>{mediaPlayer.unlock();coach.replay(cue);}}>
-                <span>{hint}</span>
+                <span key={hint}>{hint}</span>
               </button>
             </div>
             <div className="camera-actions">

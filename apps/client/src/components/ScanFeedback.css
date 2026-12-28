@@ -52,7 +52,6 @@
 .camera-actions .camera-voice {justify-self:start}
 .camera-voice[aria-checked=false] {background:#0a1715ad}
 @media(prefers-reduced-motion:no-preference) {
-  .camera-voice {transition:background-color .18s ease}
   .camera-voice svg {animation:voice-toggle .18s ease-out}
   @keyframes voice-toggle {from {opacity:.4;transform:scale(.84)}}
 }
@@ -96,7 +95,6 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .focus-zone {transition:color .2s}
-  .camera-capture:active {transform:scale(.94)}
 }
 @media (prefers-reduced-motion:reduce) {
   .scan-progress * {animation:none!important}
@@ -142,9 +140,7 @@
 @media(prefers-reduced-motion:no-preference) {
   .camera-processing {animation:camera-in .2s ease-out}
   .camera-success {animation:camera-in .18s ease-out}
-  .scan-recovery[open] {animation:recovery-in .24s ease-out}
   @keyframes camera-in {from {opacity:0}}
-  @keyframes recovery-in {from {transform:translateY(100%)}}
 }
 @media(prefers-reduced-motion:reduce) {
   .camera-processing * {animation:none!important;transition:none!important}
