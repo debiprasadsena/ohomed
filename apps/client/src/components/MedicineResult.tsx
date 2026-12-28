@@ -92,6 +92,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
   const [replaying,setReplaying] = useState<number>();
   const [request,setRequest] = useState("");
   const [showConfirmation,setShowConfirmation] = useState(true);
+  const [spokenFraction,setSpokenFraction] = useState(0);
   useEffect(()=>{
     setShowConfirmation(true);
     const timer = window.setTimeout(()=>setShowConfirmation(false),3000);
@@ -154,6 +155,17 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
     const timer = window.setInterval(update, 120);
     return () => window.clearInterval(timer);
   }, [index, player, guided]);
+
+  useEffect(() => {
+    if (!speaking) {
+      setSpokenFraction(finished ? 1 : 0);
+      return;
+    }
+    const update = () => setSpokenFraction(mediaPlayer.fractionPlayed() ?? 0);
+    update();
+    const timer = window.setInterval(update, 120);
+    return () => window.clearInterval(timer);
+  }, [speaking, finished, answer?.turnId]);
 
   const ask = () => { setRequest(""); void audio.ask(); };
   const source = learn?.sourceReference && <small>{t.source} · {/^https:\/\//.test(learn.revision) ?
@@ -246,7 +258,16 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
           </button>
           {asking && <>
             <div role="status">{caption}</div>
-            <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>
+            {answer?.text && (speaking || finished) ? (() => {
+              const words = answer.text.split(/\s+/);
+              const lines = Array.from({length:Math.ceil(words.length / 6)},(_,i)=>words.slice(i*6,(i+1)*6).join(" "));
+              const active = Math.min(lines.length-1,Math.floor(spokenFraction*lines.length));
+              return <div className="voice-spoken-wheel" role="status" aria-live="off" aria-label={answer.text}>
+                <div className="voice-spoken-track" style={{transform:`translateY(-${active*1.45}em)`}}>
+                  {lines.map((line,i)=><div key={i} dir="auto" aria-hidden={i!==active}>{line}</div>)}
+                </div>
+              </div>;
+            })() : <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>}
             {guide && <FeverMedicines guide={guide} onOpen={() => { if (busy) audio.suspend(); }}/>}
           </>}
           {!asking && <div className="voice-topics">{choices.map(key=>{

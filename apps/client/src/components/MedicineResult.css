@@ -225,6 +225,13 @@
 .voice-latest {width:min(100%,328px);font-size:21px;font-weight:550;line-height:1.38;letter-spacing:-.02em;
   white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .voice-latest:has(+.voice-topics) {font-weight:800;font-size:24px;max-width:260px;text-wrap:balance}
+.voice-spoken-wheel {
+  width:min(100%,328px);height:1.45em;overflow:hidden;margin:0 auto;
+  font-size:21px;font-weight:550;line-height:1.45;letter-spacing:-.02em;
+  mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 82%,transparent);
+}
+.voice-spoken-track {transition:transform .28s ease-out;will-change:transform}
+.voice-spoken-track > div {height:1.45em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .voice-topics {display:flex;flex-wrap:wrap;justify-content:center;gap:10px 8px;margin:28px auto 12px;max-width:315px}
 .voice .voice-topics button {background:#ffffffed;border:1px solid #d5e6db;border-radius:30px;padding:8px 17px;font-size:16px}
 .voice footer {margin-top:10px}
@@ -292,6 +299,7 @@
   .voice .voice-wave {height:82px}
   .voice [role=status] {margin:6px 0}
   .voice-latest:has(+.voice-topics) {font-size:21px}
+  .voice-spoken-wheel {font-size:19px}
 }
 @media(prefers-reduced-motion:no-preference) {
   .voice-wave i {transition:height .34s ease,left .34s ease,width .34s ease,opacity .34s ease}
