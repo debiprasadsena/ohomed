@@ -263,7 +263,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
               const lines = Array.from({length:Math.ceil(words.length / 4)},(_,i)=>words.slice(i*4,(i+1)*4).join(" "));
               const active = Math.min(lines.length-1,Math.floor(spokenFraction*lines.length));
               return <div className="voice-spoken-wheel" role="status" aria-live="off" aria-label={answer.text}>
-                <div className="voice-spoken-track" style={{transform:`translateY(calc(.375em - ${active*1.45}em))`}}>
+                <div className="voice-spoken-track" style={{transform:`translateY(-${active*1.45}em)`}}>
                   {lines.map((line,i)=><div key={i} dir="auto" aria-hidden={i!==active}>{line}</div>)}
                 </div>
               </div>;
