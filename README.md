@@ -86,10 +86,42 @@ Most households across India already have access to a smartphone. OhoMed turns t
 
 ## App Screens
 
-| Language Picker | Home (Medicine & Rx) | Native Script (Odia) | Verified Result & Voice |
-| :---: | :---: | :---: | :---: |
-| ![Choose native language](docs/assets/screen-language.png) | ![Home screen with dual Medicine and Prescription scanners](docs/assets/screen-home.png) | ![Odia native script Home UI](docs/assets/screen-home-odia.png) | ![Verified medicine details with Listen and Slower voice controls](docs/assets/screen-result.png) |
-| *11 Indian languages with progressive wheel picker* | *Dual Medicine & Prescription scanners + PDF/photo upload* | *Instant native-script UI & voice switching (Odia shown)* | *Verified ingredients, directions, limits & spoken guidance* |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <strong>English Home</strong><br>
+      <img src="docs/assets/screen-home.png" alt="English home screen with medicine, prescription, and photo or PDF upload options" width="200"><br>
+      <em>Choose a medicine scan, prescription scan, or upload a photo or PDF.</em>
+    </td>
+    <td align="center" width="33%">
+      <strong>Hindi Home</strong><br>
+      <img src="docs/assets/screen-home-hindi.png" alt="Hindi home screen with medicine, prescription, and photo or PDF upload options" width="200"><br>
+      <em>The same scan choices localized in Hindi.</em>
+    </td>
+    <td align="center" width="33%">
+      <strong>Medicine Questions (English)</strong><br>
+      <img src="docs/assets/screen-medicine-question.png" alt="English medicine question screen with topic choices and voice input" width="200"><br>
+      <em>Choose a topic, ask by voice, or open the full result.</em>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <strong>Medicine Questions (Hindi)</strong><br>
+      <img src="docs/assets/screen-medicine-question-hi.png" alt="Hindi medicine question screen with localized topic choices and voice input" width="200"><br>
+      <em>Medicine topics and voice input are available in Hindi.</em>
+    </td>
+    <td align="center" width="33%">
+      <strong>Spoken Answer (English)</strong><br>
+      <img src="docs/assets/screen-medicine-answer.png" alt="Spoken medicine answer in English with controls to interrupt, ask another question, or open the conversation" width="200"><br>
+      <em>OhoMed reads the answer aloud and lets the user continue with another question.</em>
+    </td>
+    <td align="center" width="33%">
+      <strong>Spoken Answer (Hindi)</strong><br>
+      <img src="docs/assets/screen-medicine-answer-hi.png" alt="Hindi spoken medicine answer with controls to ask again or open the conversation" width="200"><br>
+      <em>The answer and follow-up controls are shown in Hindi.</em>
+    </td>
+  </tr>
+</table>
 
 ## Repository Structure
 
