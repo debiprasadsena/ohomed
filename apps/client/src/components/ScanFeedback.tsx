@@ -6,11 +6,22 @@ import { MedicineMagnifierLoader } from "./MedicineMagnifierLoader";
 import { scanLabels } from "./scanLabels";
 import "./ScanFeedback.css";
 
+export function ScanIndicator({mode,locale,success=false}: {
+  mode:"pack"|"prescription"; locale:LocaleCode; success?:boolean;
+}) {
+  const labels=scanLabels[locale];
+  return <div className="camera-processing" role="status">
+    <div className="camera-brand" aria-hidden="true">
+      {success ? <Check className="camera-success" size={88}/> : <MedicineMagnifierLoader mode={mode}/>}
+    </div>
+    {!success && <strong id="scan-status">{mode==="pack" ? labels.checking : labels.reading}</strong>}
+  </div>;
+}
+
 export function ScanProgress({locale, mode, photo, close}: {
   locale: LocaleCode; mode: "pack" | "prescription"; photo: string; close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const labels = scanLabels[locale];
   const t = UI_TRANSLATIONS[locale];
   useLayoutEffect(() => {
     const el = dialog.current!;
@@ -18,17 +29,9 @@ export function ScanProgress({locale, mode, photo, close}: {
     return () => el.close();
   }, []);
   return <dialog className="scan-progress" ref={dialog} onCancel={close} lang={locale} aria-labelledby="scan-status">
-    <div className="scan-stage">
-      <button aria-label={t.closeBtn} className="scan-close" onClick={close}><X/></button>
-      <div aria-hidden="true"><MedicineMagnifierLoader mode={mode}/></div>
-      <div role="status">
-        <h1 id="scan-status">{mode === "pack" ? labels.checking : labels.reading}</h1>
-        <div className="scan-snapshot">
-          {!photo.startsWith("data:application/pdf") && <img src={photo} alt=""/>}
-          <Check size={18}/>{mode === "pack" ? labels.captured : t.uploadPrescription}
-        </div>
-      </div>
-    </div>
+    {photo && !photo.startsWith("data:application/pdf") && <img className="scan-still" src={photo} alt=""/>}
+    <ScanIndicator locale={locale} mode={mode}/>
+    <button aria-label={t.closeBtn} className="scan-close" onClick={close}><X/></button>
   </dialog>;
 }
 

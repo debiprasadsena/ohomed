@@ -1,4 +1,4 @@
-import { prescriptionSections } from "./prescription";
+import { prescriptionSections, hasUnreadableText } from "./prescription";
 import { hasPrescriptionEvidence, possiblePrescription, splitEvidence } from "./subject";
 import { evaluatePack } from "./pack";
 import {
@@ -15,6 +15,7 @@ import {
   FICTIONAL_CATALOGUE,
   FICTIONAL_PRESCRIPTIONS,
   FICTIONAL_SAMPLES,
+  SAMPLE_RX_LINE,
   toPersonalPrescriptionPanel,
   type CatalogueItem,
   type ExtractedPackFields,
@@ -27,6 +28,7 @@ export interface ScanSessionInput {
   scanMode?: "pack" | "prescription";
   sampleId?: string;
   extractedPack?: ExtractedPackFields;
+  documentPartial?: boolean;
   documentSections?: PrescriptionSection[];
   revision: number;
   answers: Array<{
@@ -113,10 +115,15 @@ export function evaluateScan(input: ScanSessionInput): ScanStateResponse {
     }
     if (input.extractedPack.isPrescription) {
       if (input.scanMode !== "prescription") return missingSubject("pack", "en", input.scanId, input.revision);
-      return prescriptionResult(input, prescriptionSections(rxSummary));
+      return prescriptionResult({...input,documentPartial:hasUnreadableText(rxSummary)}, prescriptionSections(rxSummary));
     }
     return evaluatePack(input.scanId, input.revision, [input.extractedPack]);
   } else if (scenario) {
+    // The document demo uses the same privacy and topic handling as a scan.
+    // The original pack-confirmation demo remains available without scanMode.
+    if (scenario.id==="sample_handwritten_rx" && input.scanMode==="prescription") {
+      return prescriptionResult(input, [{kind:"medicine",lines:[SAMPLE_RX_LINE]}]);
+    }
     candidates = scenario.candidateProductIds
       .map((id) => FICTIONAL_CATALOGUE[id])
       .filter((item): item is CatalogueItem => Boolean(item));
@@ -291,6 +298,7 @@ function prescriptionResult(input: ScanSessionInput, sections: PrescriptionSecti
     scanId: input.scanId,
     status: "identified",
     revision: input.revision,
+    documentPartial: input.documentPartial,
     documentSections: sections,
     documentText: sections.map(section => section.lines.join("\n")).join("\n\n"),
     product: {

@@ -6,6 +6,8 @@ Local changes, unreleased.
 
 ### What changed
 
+- Added an English adult fever guide to medicine and prescription conversations. The microphone pauses while the user explores ingredients, and private answers still require explicit playback.
+
 - Added a short spoken prompt after a successful scan. Users can tap a topic, ask by voice or open the full result.
 - Added a centered waveform, microphone controls, playback interruption and a conversation sheet with replay for individual answers.
 - Added ingredient questions and follow-ups tied to the current scan. Prescription answers require an explicit playback action before they are spoken.
@@ -14,7 +16,7 @@ Local changes, unreleased.
 
 ### Verification
 
-All 175 tests passed with `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test`. Workspace type checks passed. Live voice latency, speaker echo and recognition of handwritten prescriptions still need testing on physical devices.
+All 200 tests passed with `npm test`. Workspace type checks passed. Live voice latency, speaker echo and recognition of handwritten prescriptions still need testing on physical devices.
 
 ## 27 December 2026 · Catalogue and onboarding release
 

@@ -10,7 +10,7 @@ export class ScanGuidance {
   private timer?: ReturnType<typeof setTimeout>;
   private playing?: Promise<void>;
   private counts = new Map<string, number>();
-  private graceUntil = Date.now() + 4000;
+
   private quietUntil = 0;
   private stableAt = 0;
 
@@ -18,7 +18,7 @@ export class ScanGuidance {
     if (this.current?.id === cue?.id) return;
     clearTimeout(this.timer);
     this.current = cue;
-    this.stableAt = Date.now() + (cue?.kind === "correction" ? 3000 : 0);
+    this.stableAt = Date.now() + (cue?.kind === "correction" ? 6000 : 0);
     this.schedule();
   }
 
@@ -26,9 +26,8 @@ export class ScanGuidance {
     const cue = this.current;
     if (!cue || this.playing) return;
     const count = this.counts.get(cue.id) ?? 0;
-    if (count >= (cue.kind === "correction" ? 2 : 1)) return;
-    const due = Math.max(this.stableAt, this.quietUntil,
-      cue.kind === "correction" ? this.graceUntil : 0);
+    if (cue.kind === "intro" || count >= 1) return;
+    const due = Math.max(this.stableAt, this.quietUntil);
     this.timer = setTimeout(() => this.speak(cue), Math.max(0, due - Date.now()));
   }
 
@@ -50,16 +49,6 @@ export class ScanGuidance {
 
   get speaking() { return !!this.playing; }
 
-  // Upload immediately, but allow an in-flight sentence to finish before
-  // handing the shared player to results. A stalled clip cannot block results.
-  async finish() {
-    if (!this.playing) return;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([this.playing, new Promise<void>(resolve => {
-      timeout = setTimeout(resolve, 4000);
-    })]);
-    clearTimeout(timeout);
-  }
 }
 
 export function confirmCapture(sound: boolean) {

@@ -1,50 +1,66 @@
-import { useEffect, useState } from "react";
-import { Camera, FileText, Pill, Square, Volume2, X } from "lucide-react";
-import { missingSubject, UI_TRANSLATIONS, type LocaleCode, type ScanTarget } from "@ohomed/contracts";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Camera, FileText, Image, MapPin, Pill, Square, Volume2, X } from "lucide-react";
+import { UI_TRANSLATIONS, type LocaleCode, type ScanTarget } from "@ohomed/contracts";
 import { apiClient } from "../lib/api";
 import { mediaPlayer } from "../lib/media";
+import type { Recovery } from "./scanRecovery";
+import { demoLabel } from "./scanLabels";
+import { ReviewNames } from "./ReviewNames";
 
-export function SubjectFeedback({target, detectedSubject, locale, close, retry, upload, switchTarget, unclear, autoSpeak}: {
-  autoSpeak: boolean; unclear: boolean; target: ScanTarget; detectedSubject?: ScanTarget; locale: LocaleCode;
-  close: () => void; retry: () => void; upload?: () => void; switchTarget?: (target: ScanTarget) => void;
+export function SubjectFeedback({target, issue, locale, close, retry, upload, autoSpeak, sample, photo, reviewName}: {
+  sample?:boolean; autoSpeak:boolean; issue:Recovery; target:ScanTarget; locale:LocaleCode;
+  close:()=>void; retry:(target:ScanTarget)=>void; upload:()=>void; photo?:string; reviewName?:string;
 }) {
   const t = UI_TRANSLATIONS[locale];
-  const reason = missingSubject(target,locale,"",1,unclear,detectedSubject).uncertainty!;
-  const [speaking, setSpeaking] = useState(false);
-  const [replay, setReplay] = useState(0);
-  useEffect(() => {
-    if (!autoSpeak && !replay) return;
-    let current = true;
-    queueMicrotask(() => {
-      if (!current || document.hidden) return;
+  const sheet = useRef<HTMLDialogElement>(null);
+  const announced = useRef<Recovery | undefined>(undefined);
+  const [speaking,setSpeaking] = useState(false);
+  const [replay,setReplay] = useState(0);
+  const lastReplay=useRef(0);
+  useLayoutEffect(()=>{
+    const dialog=sheet.current!;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  useEffect(()=>{
+    if (lastReplay.current===replay && (!autoSpeak || !issue.speak || announced.current===issue)) return;
+    let active=true;
+    queueMicrotask(()=>{
+      if (!active || document.hidden) return;
+      lastReplay.current=replay;
+      announced.current=issue;
       setSpeaking(true);
-      void apiClient.speakMissing(target,locale,unclear,detectedSubject).finally(() => { if (current) setSpeaking(false); });
+      void mediaPlayer.play(signal=>apiClient.prompt(sample ? demoLabel[locale]+". "+issue.title : issue.title,locale,signal))
+        .catch(()=>{}).finally(()=>{if(active)setSpeaking(false);});
     });
-    return () => { current = false; mediaPlayer.stop(); };
-  }, [target,locale,replay,unclear,autoSpeak,detectedSubject]);
-  return <div className="sage-mesh" lang={locale}>
-    <main className="scan-stage scan-retry">
-      <button className="scan-close" aria-label={t.closeBtn} onClick={close}><X/></button>
-      <div className="scan-subject">{(detectedSubject ?? target) === "pack" ? <Pill size={46}/> : <FileText size={46}/>}</div>
-      <div role="status">
-        <h1>{reason.explanation}</h1>
-        {!detectedSubject && <p>{reason.nextUsefulAction}</p>}
+    return ()=>{active=false; setSpeaking(false); mediaPlayer.stop();};
+  },[issue,locale,replay,autoSpeak,sample]);
+  const Icon = (issue.switchTo ?? target)==="pack" ? Pill : FileText;
+  return <>
+    {photo && !photo.startsWith("data:application/pdf") && <img className="scan-still" src={photo} alt=""/>}
+    <dialog className="scan-recovery" ref={sheet} lang={locale} aria-labelledby="scan-reason"
+      onCancel={e=>{e.preventDefault();close();}}>
+      <div className="recovery-body">
+        <div className="recovery-tools">
+          <button aria-label={speaking?t.stopSpeaking:t.listen} onClick={()=>speaking?mediaPlayer.stop():setReplay(n=>n+1)}>
+            {speaking?<Square size={18}/>:<Volume2 size={21}/>}
+          </button>
+          <Icon aria-hidden="true"/>
+          <button aria-label={t.closeBtn} onClick={close}><X/></button>
+        </div>
+        {sample && <strong>{demoLabel[locale]}</strong>}
+        <h1 id="scan-reason">{issue.title}</h1>
+        {issue.advice && <p>{issue.advice}</p>}
+        {reviewName && <ReviewNames name={reviewName} locale={locale}/>}
+        {issue.switchTo && <button className="btn-primary" onClick={()=>retry(issue.switchTo!)}>
+          {t[issue.switchTo==="pack"?"storyStepMedicine":"storyStepPrescription"]}</button>}
+        {issue.pharmacist && <a className="btn-primary" target="_blank" rel="noreferrer"
+          href="https://www.google.com/maps/search/pharmacy+near+me"><MapPin size={20}/>{t.findPharmacist}</a>}
+        <button className={issue.switchTo || issue.pharmacist || issue.offerUpload ? "scan-listen" : "btn-primary"}
+          onClick={()=>retry(target)}><Camera size={20}/>{target==="pack"?t.rescanMedicine:t.rescanPrescription}</button>
+        <button className={issue.offerUpload?"btn-primary":"scan-listen"} onClick={upload}>
+          <Image size={20}/>{t.uploadPhoto}</button>
       </div>
-      <button className="scan-listen" onClick={() => speaking ? mediaPlayer.stop() : setReplay(n => n+1)}>
-        {speaking ? <Square size={16} fill="currentColor"/> : <Volume2 size={20}/>}
-        {speaking ? t.stopSpeaking : t.listen}
-      </button>
-      <div className="scan-actions">
-        {detectedSubject && switchTarget && <button className="btn-primary" onClick={() => switchTarget(detectedSubject)}>
-          {reason.nextUsefulAction}
-        </button>}
-        <button className={detectedSubject ? "scan-listen" : "btn-primary"} onClick={retry}><Camera size={20}/>
-          {target === "pack" ? t.rescanMedicine : t.rescanPrescription}
-        </button>
-        {target === "prescription" && upload && <button className="scan-listen" onClick={upload}>
-          <FileText size={20}/>{t.uploadPhoto}
-        </button>}
-      </div>
-    </main>
-  </div>;
+    </dialog>
+  </>;
 }

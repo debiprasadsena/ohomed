@@ -1,5 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import type { LocaleCode } from "@ohomed/contracts";
+import type { FeverGuide, LocaleCode } from "@ohomed/contracts";
 import type { ScanSessionInput } from "@ohomed/domain";
 
 export interface StoredScanSession extends ScanSessionInput {
@@ -9,7 +9,7 @@ export interface StoredScanSession extends ScanSessionInput {
 }
 
 const sessions = new Map<string, StoredScanSession>();
-type VoiceTurn = {scanId:string; revision:number; locale:LocaleCode; text:string; private:boolean; items?:string[]};
+type VoiceTurn = {scanId:string; revision:number; locale:LocaleCode; text:string; private:boolean; guide?:FeverGuide; items?:string[]};
 const voiceTurns = new Map<string, VoiceTurn>();
 export function createVoiceTurn(turn: VoiceTurn): string {
   const id = `turn_${randomUUID()}`;

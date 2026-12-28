@@ -128,6 +128,25 @@ describe("OhoMed API contracts", () => {
       }
     } finally { parse.mockRestore(); vi.unstubAllEnvs(); }
   });
+  it("separates handwriting failure from partial results and omits the damaged order",async()=>{
+    vi.stubEnv("SARVAM_API_KEY","offline-test");
+    const parse=vi.spyOn(sarvamClient,"parseDocument")
+      .mockResolvedValueOnce({provider:"sarvam_doc_ai",lines:[],readingIssue:"handwriting",
+        extracted:{unclearSubject:true,evidenceLineIds:[]}})
+      .mockResolvedValueOnce({provider:"sarvam_doc_ai",lines:[],extracted:{isPrescription:true,
+        prescriptionSummary:"Rx\nTab Example [unclear]\n1-0-1\nTests: CBC",evidenceLineIds:[]}});
+    const scan=async()=> (await request(baseUrl+"/api/scans",{method:"POST",body:JSON.stringify({
+      source:"camera",scanMode:"prescription",locale:"en",consentAccepted:true,
+      imageDataUrl:"data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+    })})).json();
+    try {
+      expect(await scan()).toMatchObject({status:"unresolved",uncertainty:{readingIssue:"handwriting"}});
+      const partial=await scan();
+      expect(partial).toMatchObject({status:"identified",documentPartial:true,documentText:"CBC"});
+      expect(JSON.stringify(partial)).not.toMatch(/Tab Example|1-0-1/);
+    } finally {parse.mockRestore(); vi.unstubAllEnvs();}
+  });
+
   it("answers scan questions without authorizing private document playback",async () => {
     vi.stubEnv("SARVAM_API_KEY","offline-test");
     const prescriptionSummary = "City Hospital\nPatient: Demo Person\nRx\nTab Naxdom 500\nTests: CBC\nAdvice: Rest\nPhone: 9999999999";
@@ -162,6 +181,13 @@ describe("OhoMed API contracts", () => {
       const privateTurn = await (await ask()).json() as {topic?:string; answer?:string; turnId?:string};
       expect(privateTurn).toMatchObject({topic:"refer",answer:expect.stringContaining("pharmacist")});
       expect(privateTurn.turnId).toMatch(/^turn_/);
+      transcribe.mockResolvedValueOnce({provider:"sarvam_saaras",transcript:"Tell me about fever medicines",needsConfirmation:false});
+      const fever = await (await ask()).json();
+      expect(fever.guide.kind).toBe("adult-fever");
+      expect((await post("/api/results/"+scan.scanId+"/playback", {
+        scanId:scan.scanId,section:"clarify",speed:"normal",turnId:fever.turnId,
+        confirmedPrivatePlayback:false,
+      })).status).toBe(403);
       expect((await listen(false)).status).toBe(403);
       expect(synth.mock.calls[0]?.[0].text).not.toContain("Naxdom");
       expect(await (await listen(true)).json()).toMatchObject({allowed:true,textToSpeak:expect.stringContaining("Medicines\nTab Naxdom 500\n\nLab tests\nCBC\n\nCare & follow-up\nRest")});
@@ -308,6 +334,25 @@ describe("OhoMed API contracts", () => {
             locale:"en",audioBase64:"UklGRg=="}),
         });
         expect(await ask.json()).toMatchObject({topic:"refer",answer:expect.stringContaining("doctor or pharmacist")});
+        const spoken = async (transcript:string, needsConfirmation=false, previousTurnId?:string) => {
+          transcribe.mockResolvedValueOnce({provider:"sarvam_saaras",transcript,needsConfirmation});
+          const response = await request(baseUrl + "/api/scans/" + first.scanId + "/voice-answer", {
+            method:"POST", body:JSON.stringify({questionId:"ask-product",revision:2,
+              locale:"en",audioBase64:"UklGRg==",previousTurnId}),
+          });
+          expect(response.status).toBe(200);
+          return response.json();
+        };
+        const question = "What medicines are commonly used for fever in adults?";
+        const fever = await spoken(question);
+        expect(fever).toMatchObject({answer:expect.stringContaining("pharmacist"),
+          guide:{kind:"adult-fever", medicines:[{name:"Paracetamol"},{name:"Ibuprofen"}]}});
+        expect((await spoken("Repeat that",false,fever.turnId)).guide).toEqual(fever.guide);
+        const calls = classify.mock.calls.length;
+        expect(await spoken("Which one should I take?",false,fever.turnId)).toMatchObject({topic:"refer"});
+        expect(classify.mock.calls.length).toBe(calls);
+        expect((await spoken(question,true)).guide).toBeUndefined();
+        expect((await spoken("Can I take this for my fever?",false,fever.turnId)).guide).toBeUndefined();
         expect(transcribe.mock.calls[0]?.[0].keyterms).toEqual(["Naxdom 500","Naproxen","Domperidone"]);
       } finally {
         transcribe.mockRestore();
@@ -328,6 +373,22 @@ describe("OhoMed API contracts", () => {
     });
     expect(badRes.status).toBe(400);
     expect(badRes.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("opens the handwritten demo as a private document with working topic chips",async()=>{
+    const post=async(path:string,body:unknown)=>request(baseUrl+path,{method:"POST",body:JSON.stringify(body)});
+    const scan=await (await post("/api/scans",{source:"sample",sampleId:"sample_handwritten_rx",
+      scanMode:"prescription",locale:"en",consentAccepted:true})).json();
+    expect(scan).toMatchObject({status:"identified",personalPrescription:{verificationState:"held"}});
+    expect(scan.documentText).toContain("GlucoFict");
+    const answer=await (await post("/api/scans/"+scan.scanId+"/voice-answer",{
+      locale:"en",revision:scan.revision,questionId:"ask-document",choice:"medicine",
+    })).json();
+    expect(answer.answer).toContain(scan.documentText);
+    expect(answer.turnId).toMatch(/^turn_/);
+    const playback=await post("/api/results/"+scan.scanId+"/playback",{scanId:scan.scanId,
+      revision:scan.revision,locale:"en",speed:"normal",section:"clarify",turnId:answer.turnId});
+    expect(playback.status).toBe(403);
   });
 
   it("runs full scan -> clarify -> identified -> playback -> revoke flow", async () => {

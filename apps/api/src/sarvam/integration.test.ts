@@ -46,6 +46,15 @@ describe("Sarvam request contracts with simulated responses", () => {
     vi.unstubAllEnvs();
   });
   const photo = { imageBase64:"AA==",mimeType:"image/jpeg",locale:"en",mode:"mixed",scanMode:"prescription" } as const;
+  it.each(["handwriting","framing","text"])("keeps the visual reason %s separate from OCR text",async subject=>{
+    http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+      .mockResolvedValueOnce(Response.json({status:"completed"}))
+      .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text:"Clinic"}]}]})))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({subject})}}]}));
+    const doc=await sarvamClient.parseDocument(photo);
+    expect(doc).toMatchObject({readingIssue:subject,lines:[],extracted:{unclearSubject:true}});
+    expect(doc.extracted?.prescriptionSummary).toBeUndefined();
+  });
   it("traces a timeout separately from fallback rejection without retaining text",async()=>{
     http.mockRejectedValueOnce(new DOMException("private details","AbortError"))
       .mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({

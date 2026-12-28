@@ -74,3 +74,14 @@ it("removes dates from lab lines and combines repeated lab sections", () => {
     {kind:"test",lines:["CBC","TSH","HbA1c"]},
   ]);
 });
+
+it("retains independently labelled tests without incomplete medicine instructions",()=>{
+  const r=scan("Rx\nTab Example [unclear]\n1-0-1\nTests: CBC, TSH");
+  expect(r.documentPartial).toBe(true);
+  expect(r.documentText).toBe("CBC, TSH");
+  expect(r.documentSections).toEqual([{kind:"test",lines:["CBC, TSH"]}]);
+});
+it.each(["Rx\nTab Example 10 mg\n[unclear] after food","Rx\nTests: CBC [illegible]",
+  "Rx\nDo not take\n[unclear]\nTests: CBC"])("does not detach uncertain text from its context: %s",text=>{
+  expect(scan(text).documentText).toBeUndefined();
+});

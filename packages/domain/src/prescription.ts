@@ -17,7 +17,25 @@ function cleanTestLine(line: string): string {
 
 // Select whole OCR lines, keeping their order and qualifiers. A new page or
 // administrative block ends the previous context. Never synthesize a dose.
+export function hasUnreadableText(text:string) {
+  return /\b(?:unclear|illegible|unreadable|indecipherable)\b|[?�]/iu.test(text);
+}
+
 export function prescriptionSections(text: string): PrescriptionSection[] {
+  if (hasUnreadableText(text)) {
+    // Quarantine medication and dosing text if a qualifier could be missing.
+    // Only an independently labelled test block may survive a damaged order.
+    if (text.split(/\r?\n/).some(line=>condition.test(line.trim()) || standaloneQualifier.test(line.trim()))) return [];
+    const blocks = text.split(/\n(?=(?:lab tests?|tests?|investigations?|medicines?|medications?|advice|instructions?|care|जाँच|जांच|दवाइयाँ|सलाह|ପରୀକ୍ଷା|ଔଷଧ|ପରାମର୍ଶ)\s*[:–-])/iu);
+    const lines = blocks.flatMap(block => {
+      if (!/^(?:lab tests?|tests?|investigations?|जाँच|जांच|ପରୀକ୍ଷା)\s*[:–-]/iu.test(block) ||
+          hasUnreadableText(block) || drugLine.test(block) || schedule.test(block)) return [];
+      const sections=prescriptionSections(block);
+      return sections.length===1 && sections[0]?.kind==="test" && sections[0].lines.some(line=>testLine.test(line))
+        ? sections[0].lines : [];
+    });
+    return lines.length ? [{kind:"test",lines:[...new Set(lines)]}] : [];
+  }
   const sections: PrescriptionSection[] = [];
   let context: Kind | undefined;
   let current: PrescriptionSection | undefined;

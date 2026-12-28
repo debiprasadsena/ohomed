@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { retryStep, recovery } from "../components/scanRecovery";
 import { ScanGuidance } from "./scanGuidance";
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -11,7 +12,7 @@ function cue(id: string, kind: "intro" | "correction" | "followUp" = "correction
     : Promise.resolve()) };
 }
 
-it("gives four seconds to align and drops short-lived observations", async () => {
+it("gives six seconds to align and drops short-lived observations", async () => {
   const coach = new ScanGuidance();
   const glare = cue("glare");
   coach.observe(glare);
@@ -20,7 +21,7 @@ it("gives four seconds to align and drops short-lived observations", async () =>
   coach.observe();
   await advance(5000);
   coach.observe(glare);
-  await advance(2999);
+  await advance(5999);
   expect(glare.play).not.toHaveBeenCalled();
   await advance(1);
   expect(glare.play).toHaveBeenCalledTimes(1);
@@ -31,7 +32,7 @@ it("finishes speaking and waits six seconds before only the latest hint", async 
   const intro = cue("align", "intro", 3500);
   const glare = cue("glare");
   const closer = cue("closer");
-  coach.observe(intro);
+  coach.replay(intro);
   await advance(20);
   coach.observe(glare);
   coach.replay(glare);
@@ -56,7 +57,7 @@ it("limits repeats across fluctuations and speaks each requested view once", asy
   coach.observe();
   coach.observe(steady);
   await advance(10000);
-  expect(steady.play).toHaveBeenCalledTimes(2);
+  expect(steady.play).toHaveBeenCalledOnce();
   const flip = cue("view-1-flip", "followUp");
   coach.observe(flip);
   await advance(15000);
@@ -65,28 +66,28 @@ it("limits repeats across fluctuations and speaks each requested view once", asy
   expect(flip.play).toHaveBeenCalledTimes(2);
 });
 
-it("cancels pending corrections on capture without cutting the introduction", async () => {
-  const coach = new ScanGuidance();
-  const glare = cue("glare");
-  coach.observe(cue("align", "intro", 1700));
-  await advance(100);
-  coach.observe(glare);
-  coach.observe();
-  const done = vi.fn();
-  void coach.finish().then(done);
-  await advance(1599);
-  expect(done).not.toHaveBeenCalled();
-  await advance(1);
-  expect(done).toHaveBeenCalledOnce();
+it("keeps routine alignment silent unless explicitly requested",async()=>{
+  const coach=new ScanGuidance();
+  const intro=cue("align","intro");
+  coach.observe(intro);
   await advance(20000);
+  expect(intro.play).not.toHaveBeenCalled();
+  coach.replay(intro);
+  expect(intro.play).toHaveBeenCalledOnce();
+});
+
+it("drops a pending correction on capture",async()=>{
+  const coach=new ScanGuidance();
+  const glare=cue("glare");
+  coach.observe(glare);
+  await advance(5900);
+  coach.observe();
+  await advance(10000);
   expect(glare.play).not.toHaveBeenCalled();
 });
 
-it("bounds the result wait when playback stalls", async () => {
-  const coach = new ScanGuidance();
-  coach.replay(cue("align", "intro", 60000));
-  const done = vi.fn();
-  void coach.finish().then(done);
-  await advance(4000);
-  expect(done).toHaveBeenCalledOnce();
+it("escalates after two attempts and stays stopped until a user restarts",()=>{
+  expect([1,2,3,4].map(retryStep)).toEqual(["guide","alternative","stop","stop"]);
+  expect(Object.keys(recovery)).toHaveLength(11);
+  for (const copy of Object.values(recovery)) expect(Object.values(copy).every(value=>value.trim().length>0)).toBe(true);
 });

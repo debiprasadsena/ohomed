@@ -304,3 +304,32 @@
   @keyframes voice-breathe {to {transform:scaleY(.65)}}
   @keyframes voice-up {from {transform:translateY(100%)}}
 }
+
+.voice .voice-latest:has(+ .fever-chip) {display:block;overflow:visible;font-size:20px}
+.voice .voice-stage .fever-chip {
+  margin:24px 0 12px;background:#ffffffed;border:1px solid #c3dbcd;
+  border-radius:28px;padding:12px 18px;min-height:54px;font-size:16px;gap:10px;
+}
+.voice .mr-sheet.fever-sheet {
+  grid-template-rows:auto;max-height:none;min-height:min(446px,84dvh);
+  padding-inline:24px;gap:18px;align-content:space-between;
+}
+.fever-sheet h2 {font-size:24px;line-height:1.35;outline:none}
+.fever-sheet p {color:#45675a}
+.fever-sheet h2 + p {margin-top:10px}
+.voice .fever-sheet .mr-title .fever-back {width:auto;background:none;padding:0;font-size:16px}
+.fever-options {display:grid;gap:10px}
+.voice .fever-options button {
+  justify-content:flex-start;gap:14px;padding:14px;background:#f0f7f2;
+  border-radius:19px;color:#16392d;font-size:19px;min-height:76px;
+}
+.fever-options span {display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#dcefe4}
+.fever-options svg,.fever-note strong {color:var(--primary)}
+.fever-options button > svg {margin-left:auto}
+.fever-note {padding:16px;border-radius:18px;background:#eff6f0;font-size:16px}
+.fever-note strong {display:flex;align-items:center;gap:9px;margin-bottom:7px}
+.fever-note p {color:#16392d}
+@media(max-width:360px) {
+  .voice .mr-sheet.fever-sheet {padding-inline:16px}
+  .voice .fever-options button {gap:9px;font-size:17px}
+}
