@@ -227,7 +227,7 @@
 .voice-latest:has(+.voice-topics) {font-weight:800;font-size:24px;max-width:260px;text-wrap:balance}
 .voice-spoken-wheel {
   width:min(100%,328px);height:1.45em;overflow:hidden;margin:0 auto;
-  font-size:21px;font-weight:550;line-height:1.45;letter-spacing:-.02em;
+  color:#101412;font-size:25px;font-weight:700;line-height:1.45;letter-spacing:-.025em;
   mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 82%,transparent);
 }
 .voice-spoken-track {transition:transform .28s ease-out;will-change:transform}
