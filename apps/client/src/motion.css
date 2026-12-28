@@ -1,0 +1,83 @@
+:root {
+  --motion-tap: 140ms;
+  --motion-enter: 240ms;
+  --motion-flow: 320ms;
+  --ease-flow: cubic-bezier(.22,.75,.25,1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-shell:not(.app-intro), .oh-home, .scan-stage, .mr > main {
+    animation: page-enter var(--motion-enter) var(--ease-flow);
+  }
+
+  .app-intro .symbol-stage { --intro-speed: 1.35 }
+  .app-intro { animation-name: intro-handoff; animation-fill-mode: both }
+  @keyframes intro-handoff {
+    0% { opacity: 0; transform: translateY(6px) }
+    12%, 90% { opacity: 1; transform: none }
+    100% { opacity: 0; transform: translateY(-4px) }
+  }
+
+  /* Keep the live preview and capture geometry stationary. */
+  .camera-overlay, .focus-zone, .doc-corners, .camera-history {
+    animation: fade-in var(--motion-enter) ease-out;
+  }
+  .camera-hint span, .voice-stage [role=status] span {
+    display: inline-block;
+    animation: cue-in 180ms var(--ease-flow);
+  }
+  @keyframes cue-in {
+    from { opacity: .45; transform: translateY(3px) }
+  }
+  .voice-intro, .voice-topics, .voice-latest, .voice-spoken-wheel,
+  .fever-chip, .fever-options, .fever-note, .mr-document {
+    animation: cue-in var(--motion-enter) var(--ease-flow);
+  }
+
+  .sheet-panel, :is(.oh-home dialog, .mr dialog, .lp-dialog, .scan-recovery)[open] {
+    animation: sheet-in var(--motion-flow) var(--ease-flow);
+  }
+  :is(.oh-home dialog, .mr dialog, .lp-dialog, .scan-recovery)[open]::backdrop {
+    animation: fade-in var(--motion-enter) ease-out;
+  }
+  /* Keep native dialogs in the top layer just long enough to finish closing. */
+  @supports (transition-behavior: allow-discrete) and (overlay: auto) {
+    :is(.oh-home dialog, .mr dialog, .lp-dialog, .scan-recovery):not([open]) {
+      opacity: 0;
+      transform: translateY(18px);
+      pointer-events: none;
+      transition: opacity var(--motion-tap) ease-in, transform var(--motion-tap) ease-in,
+        display var(--motion-tap) allow-discrete, overlay var(--motion-tap) allow-discrete;
+    }
+    :is(.oh-home dialog, .mr dialog, .lp-dialog, .scan-recovery):not([open])::backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--motion-tap) ease-in, display var(--motion-tap) allow-discrete,
+        overlay var(--motion-tap) allow-discrete;
+    }
+  }
+  @keyframes sheet-in {
+    from { opacity: .2; transform: translateY(min(48px,12%)) }
+  }
+
+  :is(.mr-actions, .voice-topics, .camera-actions, .oh-home dialog, .fever-options) button,
+  .fever-chip, .mr-back, .camera-mode-pill, .oh-actions .btn-amber-link {
+    transition: scale var(--motion-tap) var(--ease-flow), background-color 180ms ease, color 180ms ease;
+  }
+  :is(.mr-actions, .voice-topics, .camera-actions, .oh-home dialog, .fever-options) button:enabled:active,
+  :is(.fever-chip, .mr-back, .camera-mode-pill, .oh-actions .btn-amber-link):enabled:active {
+    scale: .97;
+    transition-duration: 80ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    animation-duration: .01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -79,6 +79,70 @@ const prompts:Record<LocaleCode,[string,string,string,string,string,string,strin
   pa:["ਸਕੈਨ ਪੂਰਾ","ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?","ਪੂਰਾ ਨਤੀਜਾ","ਬੋਲ ਕੇ ਪੁੱਛੋ","ਗੱਲਬਾਤ ਵੇਖੋ","ਮਾਈਕ ਬੰਦ ਕਰੋ","ਖਤਮ"],
 };
 
+function SpokenWheel({text, fraction}: {text:string; fraction:number}) {
+  const measure = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<string[]>([]);
+  useLayoutEffect(() => {
+    const probe = measure.current!;
+    function wrap() {
+      // Use the browser's shaping and actual font metrics, including Indic scripts.
+      const rows: string[] = [];
+      let top = -1;
+      for (const word of probe.querySelectorAll("span")) {
+        if (word.offsetWidth > probe.clientWidth) {
+          // Split unusually long names only at grapheme boundaries.
+          const range = document.createRange();
+          const node = word.firstChild!;
+          let start = 0;
+          const value = word.textContent!.trim();
+          for (const {index, segment} of new Intl.Segmenter(undefined, {granularity:"grapheme"}).segment(value)) {
+            range.setStart(node, start);
+            range.setEnd(node, index + segment.length);
+            if (index > start && range.getBoundingClientRect().width > probe.clientWidth) {
+              rows.push(value.slice(start,index));
+              start = index;
+            }
+          }
+          rows.push(value.slice(start));
+          top = -1;
+          continue;
+        }
+        if (word.offsetTop !== top) {
+          rows.push("");
+          top = word.offsetTop;
+        }
+        rows[rows.length - 1] = rows[rows.length - 1]! + word.textContent;
+      }
+      setLines(rows.map(row => row.trim()));
+    }
+    wrap();
+    const observer = new ResizeObserver(wrap);
+    observer.observe(probe);
+    document.fonts.ready.then(() => { if (probe.isConnected) wrap(); });
+    return () => observer.disconnect();
+  }, [text]);
+
+  // Estimate each line's share of the clip from its word count.
+  const counts = lines.map(line => line.split(/\s+/).length);
+  const position = fraction * counts.reduce((sum,n) => sum + n, 0);
+  let active = 0;
+  let end = counts[0] ?? 0;
+  while (active + 1 < lines.length && position >= end) end += counts[++active]!;
+
+  return <div className="voice-spoken-wheel" role="group" aria-label={text}>
+    <div className="voice-measure" ref={measure} aria-hidden="true">
+      {text.trim().split(/\n+/).map((part,i) => <div key={i} dir="auto">
+        {part.trim().replace(/\s+/g," ").split(/(?<=[/ \u2010-])/u).map((word,j) => <span key={j}>{word}</span>)}
+      </div>)}
+    </div>
+    <div className="voice-spoken-track" aria-hidden="true"
+      style={{transform:`translateY(${(1-active)*1.65}em)`}}>
+      {lines.map((line,i) => <div key={i} dir="auto"
+        className={i===active ? "current" : Math.abs(i-active)===1 ? "neighbor" : ""}>{line}</div>)}
+    </div>
+  </div>;
+}
+
 export function MedicineResult({scan, sample=false, announce=true, photo, locale, askLabel, changeLanguage, restart}: Props) {
   const rx = scan.documentText;
   const [rxAsk, scanned, warning] = rxLabels[locale];
@@ -224,7 +288,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
     const label = muted ? l.resume : recording ? t.stopAndSendVoice : thinking ? cancelLabel :
       speaking ? interruptLabel : !asking ? speak : locale==="en" ? failed ? "Try again" : "Ask another question" : l.again;
     return <div className="sage-mesh mr voice" lang={locale}>
-      <main data-phase={phase}>
+      <main data-phase={phase} className="voice-chat">
         <div className="voice-hero">
           {!guide && photo && <img className="voice-hero-image" src={photo} alt="" />}
           <div className="voice-hero-content">
@@ -257,17 +321,10 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
             })}</span>
           </button>
           {asking && <>
-            <div role="status">{caption}</div>
-            {answer?.text && (speaking || finished) ? (() => {
-              const words = answer.text.split(/\s+/);
-              const lines = Array.from({length:Math.ceil(words.length / 4)},(_,i)=>words.slice(i*4,(i+1)*4).join(" "));
-              const active = Math.min(lines.length-1,Math.floor(spokenFraction*lines.length));
-              return <div className="voice-spoken-wheel" role="status" aria-live="off" aria-label={answer.text}>
-                <div className="voice-spoken-track" style={{transform:`translateY(-${active*1.45}em)`}}>
-                  {lines.map((line,i)=><div key={i} dir="auto" aria-hidden={i!==active}>{line}</div>)}
-                </div>
-              </div>;
-            })() : <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>}
+            <div role="status"><span key={caption}>{caption}</span></div>
+            {answer?.text && (speaking || finished) ?
+              <SpokenWheel key={answer.turnId} text={answer.text} fraction={finished ? 1 : spokenFraction}/>
+              : <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>}
             {guide && <FeverMedicines guide={guide} onOpen={() => { if (busy) audio.suspend(); }}/>}
           </>}
           {!asking && <div className="voice-topics">{choices.map(key=>{
