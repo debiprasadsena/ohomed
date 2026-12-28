@@ -227,9 +227,9 @@
   white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .voice-latest:has(+.voice-topics) {font-weight:800;font-size:24px;max-width:260px;text-wrap:balance}
 .voice-spoken-wheel {
-  width:min(100%,328px);height:1.45em;overflow:hidden;margin:0 auto;
-  color:#101412;font-size:25px;font-weight:700;line-height:1.45;letter-spacing:-.025em;
-  mask-image:linear-gradient(to bottom,transparent,#000 18%,#000 82%,transparent);
+  width:min(100%,328px);height:2.2em;overflow:hidden;margin:0 auto;
+  color:#101412;font-size:21px;font-weight:700;line-height:1.45;letter-spacing:-.025em;
+  mask-image:linear-gradient(to bottom,transparent,#000 24%,#000 76%,transparent);
 }
 .voice [role=status].voice-spoken-wheel {color:#101412;font-size:25px;font-weight:700;letter-spacing:-.025em}
 .voice-spoken-track {transition:transform .28s ease-out;will-change:transform}
@@ -301,7 +301,7 @@
   .voice .voice-wave {height:82px}
   .voice [role=status] {margin:6px 0}
   .voice-latest:has(+.voice-topics) {font-size:21px}
-  .voice [role=status].voice-spoken-wheel {font-size:21px}
+  .voice [role=status].voice-spoken-wheel {font-size:19px}
 }
 @media(prefers-reduced-motion:no-preference) {
   .voice-wave i {transition:height .34s ease,left .34s ease,width .34s ease,opacity .34s ease}
