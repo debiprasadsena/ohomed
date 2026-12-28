@@ -5,3 +5,4 @@ export * from "./monographs";
 export * from "./subject";
 export { recoverBrand } from "./pack";
 export * from "./prescription";
+export * from "./feverGuide";

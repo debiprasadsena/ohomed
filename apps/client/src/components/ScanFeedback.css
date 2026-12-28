@@ -43,9 +43,8 @@
 .camera-auto i {width:8px;height:8px;border-radius:50%;background:#98e5b7}
 .camera-auto[data-ready=true] {background:#14593f}
 .camera-hint {min-height:76px;font-size:18px;line-height:1.4;text-align:center;font-weight:600;max-width:390px;padding:8px 0}
-.camera-hint .camera-replay {width:44px;height:44px;background:#ffffff18;border:1px solid #ffffff42}
-.camera-replay:active {background:#ffffff38}
-.camera-hint svg {flex:none;color:#bdefd3}
+.camera-hint {color:inherit;background:transparent;text-wrap:balance;cursor:pointer}
+.camera-hint:disabled {opacity:1}
 .camera-actions {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;max-width:380px}
 .camera-actions .btn-primary {grid-column:1/-1}
 .camera-capture {grid-column:2;color:#164b37;width:72px;height:72px;background:white;border:4px solid #162d26;outline:3px solid white}
@@ -60,7 +59,8 @@
 .camera-overlay {min-height:0;isolation:isolate;overflow:hidden}
 .camera-root {background:#101d19}
 .camera-root button:focus-visible {outline:3px solid #f4ce75}
-.scan-progress {border:none;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;color:#16392d;background:radial-gradient(ellipse at top,#d5efdf,transparent 65%),#faf9f5}
+.scan-progress {border:0;inset:0;width:100%;max-width:none;height:100dvh;max-height:none;background:transparent}
+.scan-progress::backdrop {background:#061c1688}
 .scan-stage {
   width:min(100%,480px);padding:max(18px,env(safe-area-inset-top)) 22px max(22px,env(safe-area-inset-bottom));
   min-height:100dvh;margin:auto;display:flex;flex-direction:column;align-items:center;
@@ -69,13 +69,8 @@
 .scan-stage h1 {overflow-wrap:anywhere;font-size:clamp(24px,6vw,30px);line-height:1.35;letter-spacing:-.02em}
 .scan-stage p {font-size:18px;line-height:1.55;margin-top:12px}
 .scan-close {width:48px;height:48px;color:#144838;background:#ffffffa8;border-radius:50%;display:grid;place-items:center}
-.scan-progress .scan-close {position:absolute;top:max(16px,env(safe-area-inset-top));left:18px}
+.scan-progress .scan-close {position:absolute;z-index:4;top:max(16px,env(safe-area-inset-top));left:18px}
 .scan-stage>div[aria-hidden] {width:100%;display:grid;justify-items:center}
-.scan-snapshot {
-  display:inline-flex;align-items:center;gap:8px;margin-top:20px;padding:6px 16px 6px 6px;
-  border-radius:28px;background:white;font-weight:600;color:#226348;
-}
-.scan-snapshot img {width:44px;height:44px;border-radius:50%;object-fit:cover}
 .scan-retry {color:#16392d;gap:18px}
 .review-names {color:#265747;font-size:15px}
 .review-names button,.review-names a {color:inherit;text-decoration:underline;padding:10px;min-height:44px}
@@ -98,15 +93,61 @@
   .camera-auto {display:none}
   .camera-hint {font-size:16px;min-height:44px}
   .camera-capture {width:54px;height:54px}
-  .scan-progress .scan-stage {padding-top:72px}
 }
 @media (prefers-reduced-motion:no-preference) {
   .focus-zone {transition:color .2s}
   .camera-capture:active {transform:scale(.94)}
 }
 @media (prefers-reduced-motion:reduce) {
-  .scan-progress *,.doc-full-scan-beam {animation:none!important}
+  .scan-progress * {animation:none!important}
 }
 
 .scan-subject {display:grid;place-items:center;border-radius:50%;width:106px;height:106px;background:#ffffffbe;color:#236748}
 .camera-hint[data-missing=true] {color:#ffe4ac}
+.scan-still {position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#101d19;z-index:1}
+.camera-root[data-processing=true] .camera-top-wrap {position:relative;z-index:1}
+.camera-root[data-processing=true] .camera-bottom-wrap>:not(.camera-actions) {visibility:hidden}
+.camera-root[data-processing=true] .camera-actions {opacity:.42}
+.camera-processing {
+  position:absolute;inset:0;z-index:3;pointer-events:none;
+  display:grid;place-content:center;justify-items:center;gap:8px;grid-template-rows:auto minmax(30px,auto);
+  background:linear-gradient(#081e1920,#081e19ad 40%,#081e19ad 65%,#081e1930);
+  color:white;text-align:center;
+}
+.camera-root .camera-processing {padding-bottom:clamp(40px,16dvh,144px)}
+@media(max-height:520px) {
+  .camera-brand .mag-loader {scale:.66}
+  .camera-processing .camera-brand {height:98px}
+  .camera-root .camera-processing {padding-bottom:40px}
+}
+.camera-brand {display:grid;place-items:center;width:min(300px,80vw);height:156px}
+.camera-brand .mag-loader {transform:scale(.8)}
+.camera-brand .mag-lens-clip {background:#def5e9}
+.camera-brand .mag-stage-outer {opacity:.32}
+.camera-processing strong {text-shadow:0 1px 6px #081e19;max-width:80vw;font-size:19px;line-height:1.45;text-wrap:balance}
+.camera-success {border-radius:50%;background:#cef4dc;color:#176644;padding:18px}
+.scan-recovery {
+  position:fixed;inset:auto 0 0;margin:auto;border:0;max-width:none;width:min(100%,520px);
+  max-height:90dvh;overflow:auto;border-radius:28px 28px 0 0;
+  background:linear-gradient(150deg,#e2f3e8,#fafaf5 52%);color:#16392d;
+}
+.scan-recovery::backdrop {background:#061c1666}
+.recovery-body {display:grid;gap:8px;padding:16px 22px max(22px,env(safe-area-inset-bottom));text-align:center}
+.recovery-tools {display:flex;justify-content:space-between;align-items:center;color:var(--primary)}
+.recovery-tools button {display:grid;place-items:center;border-radius:50%;background:#ffffffaa;color:inherit;width:46px;height:46px}
+.recovery-body h1 {font-size:23px;line-height:1.32;text-wrap:balance;overflow-wrap:anywhere}
+.recovery-body p {color:#435e51;line-height:1.5;font-size:17px;margin-bottom:8px;text-wrap:pretty}
+.recovery-body .btn-primary {margin-top:8px;white-space:normal;text-decoration:none;height:auto;min-height:56px;padding:12px;line-height:1.4}
+.recovery-body svg {flex:none}
+@media(prefers-reduced-motion:no-preference) {
+  .camera-processing {animation:camera-in .2s ease-out}
+  .camera-success {animation:camera-in .18s ease-out}
+  .scan-recovery[open] {animation:recovery-in .24s ease-out}
+  @keyframes camera-in {from {opacity:0}}
+  @keyframes recovery-in {from {transform:translateY(100%)}}
+}
+@media(prefers-reduced-motion:reduce) {
+  .camera-processing * {animation:none!important;transition:none!important}
+  .camera-brand .mag-stage-outer,.camera-brand .mag-pill-runner:not(:first-child) {display:none}
+  .camera-brand .mag-pill-runner:first-child {opacity:1;transform:none}
+}

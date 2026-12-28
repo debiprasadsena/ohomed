@@ -19,7 +19,7 @@ import {
   type ErrorResponse,
   type PlaybackRequest,
 } from "@ohomed/contracts";
-import { prescriptionSections, hasPrescriptionEvidence, possiblePrescription, splitEvidence, recoverBrand, unrelatedPack, REAL_BRANDS, FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
+import { adultFeverGuide, isFeverQuestion, hasUnreadableText, prescriptionSections, hasPrescriptionEvidence, possiblePrescription, splitEvidence, recoverBrand, unrelatedPack, REAL_BRANDS, FICTIONAL_SAMPLES, evaluatePlayback, evaluateScan } from "@ohomed/domain";
 import { getLocalizedUiStrings, localizeScanResponse, warmAllLocales } from "./i18n/translator.js";
 import { parseAndValidateImageDataUrl } from "./media/validate.js";
 import { getSarvamStatus, sarvamClient, type RxTrace } from "./sarvam/client.js";
@@ -214,6 +214,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       }
       let extractedPack = undefined;
       let documentSections = undefined;
+      let documentPartial = false;
       if (parsed.data.imageDataUrl) {
         const validated = parseAndValidateImageDataUrl(parsed.data.imageDataUrl);
         if (!validated) {
@@ -250,19 +251,25 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
               ? "pack" as const : undefined));
         if (detectedSubject || unclear || (isPack ? unrelatedPack(fields) : !fields.isPrescription || !hasPrescriptionEvidence(text))) {
           trace?.(detectedSubject ? "wrong-subject" : evidence.ambiguous ? "ambiguous" : "rejected");
-          sendJson(res,200,missingSubject(isPack ? "pack" : "prescription",parsed.data.locale,randomUUID(),1,
-            unclear || (!isPack && possiblePrescription(text)), detectedSubject));
+          const rejected = missingSubject(isPack ? "pack" : "prescription",parsed.data.locale,randomUUID(),1,
+            unclear || (!isPack && possiblePrescription(text)), detectedSubject);
+          if (!isPack && !detectedSubject) rejected.uncertainty!.readingIssue =
+            doc.readingIssue ?? (possiblePrescription(text) ? "text" : undefined);
+          sendJson(res,200,rejected);
           return;
         }
         if (isPack) {
           const code = readGtin(parsed.data.gtin ?? "");
           extractedPack = {...fields, rawText:text, barcodeProductId:code ? barcodeIndex.get(code) : undefined};
         } else {
+          documentPartial = hasUnreadableText(text);
           documentSections = prescriptionSections(text);
           trace?.(documentSections.length ? "sections" : "no-sections",documentSections.length);
           trace?.("retained-lines",documentSections.reduce((n,s)=>n+s.lines.length,0));
           if (!documentSections.length) {
-            sendJson(res,200,missingSubject("prescription",parsed.data.locale,randomUUID(),1,true));
+            const rejected = missingSubject("prescription",parsed.data.locale,randomUUID(),1,true);
+            rejected.uncertainty!.readingIssue = "text";
+            sendJson(res,200,rejected);
             return;
           }
         }
@@ -285,7 +292,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         scanId,
         scanMode: parsed.data.scanMode,
         sampleId,
-        documentSections,
+        documentSections, documentPartial,
         packViews: isPack && extractedPack ? [extractedPack] : undefined,
         locale: parsed.data.locale,
         revision: 1,
@@ -396,7 +403,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         sendError(res,400,"INVALID_INPUT","Scan a prescription first.");
         return;
       }
-      if (followUp && (!current.product || current.documentText || (!parsed.data.choice && (!session.packViews || !getSarvamStatus().liveEnabled)))) {
+      if (followUp && (!current.product || current.documentText || (!parsed.data.choice && ((!session.packViews && session.sampleId!=="sample_clear_otc") || !getSarvamStatus().liveEnabled)))) {
         sendError(res, 400, "INVALID_INPUT", "Scan a labelled product first.");
         return;
       }
@@ -420,11 +427,27 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           previous.locale === locale && previous.private === documentQuestion ? previous : undefined;
         const words = transcription.transcript.trim().toLowerCase().replace(/[?.!]+$/, "");
         if (!choice && !transcription.needsConfirmation && prior && /^(?:repeat(?: that)?|again|say that again|what did you say)$/.test(words)) {
-          sendJson(res,200,{...transcription,topic:"clarify",answer:prior.text,turnId:previousTurnId});
+          sendJson(res,200,{...transcription,topic:"clarify",answer:prior.text,guide:prior.guide,turnId:previousTurnId});
           return;
         }
+        const generalFever = !choice && locale === "en" && !transcription.needsConfirmation &&
+          isFeverQuestion(words);
+        if (generalFever) {
+          const guide = adultFeverGuide();
+          if (guide) {
+            const answer = "I can explain two common fever medicines. A pharmacist can help you choose safely.";
+            const turnId = createVoiceTurn({scanId:session.scanId, revision:session.revision,
+              locale, text:answer, private:documentQuestion, guide});
+            sendJson(res,200,{...transcription,topic:"clarify",answer,guide,turnId});
+            return;
+          }
+        }
+        // Do not resolve "which one" against the scanned product or the
+        // prescription's list of tests after showing a general guide.
+        const referGuide = generalFever || (!choice && !transcription.needsConfirmation &&
+          !!prior?.guide && /\b(?:which one|which of (?:these|them)|first one|second one|both|either|paracetamol|ibuprofen)\b/.test(words));
         let classified: Awaited<ReturnType<typeof sarvamClient.classifyQuestion>> | undefined;
-        if (documentQuestion && !transcription.needsConfirmation) {
+        if (documentQuestion && !transcription.needsConfirmation && !referGuide) {
           const ordinal = words.match(/^(?:what about |which is |the )?(?:the )?(first|second|third|fourth) (?:one|test)$/)?.[1];
           const direct = choice ?? (locale === "en" ? documentIntent(words) : undefined);
           if (!direct && !(ordinal && locale === "en")) {
@@ -458,7 +481,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
             return;
           }
         }
-        const intent = choice === "unclear" ? "precautions" :
+        const intent = referGuide ? "refer" : choice === "unclear" ? "precautions" :
           choice === "uses" || choice === "ingredients" || choice === "precautions" || choice === "side_effects" ? choice :
           transcription.needsConfirmation ? "clarify" :
           classified ?? await sarvamClient.classifyQuestion(transcription.transcript, documentQuestion, parsed.data.previousTopic);
@@ -508,6 +531,7 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         session.hasPrescription = false;
         session.prescriptionSampleId = undefined;
         session.documentSections = undefined;
+        session.documentPartial = undefined;
       } else if (parsed.data.prescriptionDataUrl) {
         const validated = parseAndValidateImageDataUrl(parsed.data.prescriptionDataUrl);
         if (!validated) {
@@ -529,21 +553,26 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         const detectedSubject = doc.detectedSubject ?? (!doc.extracted?.isPrescription && Boolean(
           doc.extracted?.brandName || doc.extracted?.ingredients?.length || doc.extracted?.strength || doc.extracted?.formulation
         ) ? "pack" as const : undefined);
-        if (detectedSubject || !doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
+        if (detectedSubject || doc.extracted?.unclearSubject || !doc.extracted?.isPrescription || !hasPrescriptionEvidence(text)) {
           trace?.(detectedSubject ? "wrong-subject" : "rejected");
-          sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,
-            !!doc.extracted?.unclearSubject || possiblePrescription(text), detectedSubject));
+          const rejected = missingSubject("prescription",session.locale,randomUUID(),1,
+            !!doc.extracted?.unclearSubject || possiblePrescription(text), detectedSubject);
+          if (!detectedSubject) rejected.uncertainty!.readingIssue = doc.readingIssue ?? (possiblePrescription(text) ? "text" : undefined);
+          sendJson(res,200,rejected);
           return;
         }
         const sections = prescriptionSections(text);
         trace?.(sections.length ? "sections" : "no-sections",sections.length);
         trace?.("retained-lines",sections.reduce((n,s)=>n+s.lines.length,0));
         if (!sections.length) {
-          sendJson(res,200,missingSubject("prescription",session.locale,randomUUID(),1,true));
+          const rejected = missingSubject("prescription",session.locale,randomUUID(),1,true);
+          rejected.uncertainty!.readingIssue = "text";
+          sendJson(res,200,rejected);
           return;
         }
         session.hasPrescription = true;
         session.documentSections = sections;
+        session.documentPartial = hasUnreadableText(text);
       } else {
         session.hasPrescription = true;
         session.prescriptionSampleId =

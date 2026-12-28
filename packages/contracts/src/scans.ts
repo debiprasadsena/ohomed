@@ -112,6 +112,7 @@ export const UncertaintyPanelSchema = z.object({
   explanation: z.string(),
   nextUsefulAction: z.string(),
   offerPharmacistHelp: z.boolean(),
+  readingIssue: z.enum(["handwriting","framing","text"]).optional(),
   detectedSubject: z.enum(["pack", "prescription"]).optional(),
 });
 export type UncertaintyPanel = z.infer<typeof UncertaintyPanelSchema>;
@@ -153,10 +154,21 @@ export const VoiceAnswerRequestSchema = z.object({
 }).refine(input => Boolean(input.choice) !== Boolean(input.audioBase64));
 export type VoiceAnswerRequest = z.infer<typeof VoiceAnswerRequestSchema>;
 
+export const FeverGuideSchema = z.object({
+  kind: z.literal("adult-fever"),
+  medicines: z.array(z.object({
+    name: z.enum(["Paracetamol", "Ibuprofen"]),
+    use: z.string().min(1),
+    precaution: z.string().min(1),
+  }).strict()).length(2),
+}).strict();
+export type FeverGuide = z.infer<typeof FeverGuideSchema>;
+
 export const VoiceAnswerResponseSchema = z.object({
   transcript: z.string(),
   confidence: z.number().min(0).max(1).optional(),
   topic: VoiceTopicSchema.optional(),
+  guide: FeverGuideSchema.optional(),
   showDocument: z.boolean().optional(),
   answer: z.string().optional(),
   turnId: z.string().optional(),
@@ -184,6 +196,7 @@ export const ScanStateResponseSchema = z.object({
   status: ScanStatusSchema,
   revision: z.number().int().nonnegative(),
   sessionToken: z.string().optional(),
+  documentPartial: z.boolean().optional(),
   documentText: z.string().optional(),
   documentSections: z.array(PrescriptionSectionSchema).optional(),
   question: ScanQuestionSchema.optional(),

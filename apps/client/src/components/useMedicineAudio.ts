@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LocaleCode, ScanStateResponse, VoiceAnswerRequest, VoiceTopic } from "@ohomed/contracts";
+import type { FeverGuide, LocaleCode, ScanStateResponse, VoiceAnswerRequest, VoiceTopic } from "@ohomed/contracts";
 import { mark, pauseMs, trial } from "../lib/trial";
 import { apiClient } from "../lib/api";
 import { mediaPlayer, voiceRecorder } from "../lib/media";
@@ -8,7 +8,7 @@ export const steps = ["identity", "uses", "ingredients", "precautions"] as const
 type Section = typeof steps[number] | VoiceTopic | "document";
 type Player = "idle" | "finished" | "loading" | "deferred" | "playing" | "paused" | "failed";
 type Recording = "idle" | "starting" | "listening" | "sending" | "blocked" | "failed";
-export type Answer = {topic: VoiceTopic; transcript?: string; text?: string; turnId?: string};
+export type Answer = {guide?: FeverGuide; topic: VoiceTopic; transcript?: string; text?: string; turnId?: string};
 
 export function useMedicineAudio({scanId, revision, documentText}: ScanStateResponse, locale: LocaleCode, prompt:string) {
   const [index, setIndex] = useState(0);
@@ -161,9 +161,10 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     if (documentText && response.showDocument) { openFull(); return; }
     if (!response.answer || !response.turnId) throw new Error("No answer");
     const result:Answer = {topic:response.topic ?? "clarify",transcript:label ?? response.transcript,
-      text:response.answer,turnId:response.turnId};
+      guide:response.guide,text:response.answer,turnId:response.turnId};
     cancel();
-    if (result.topic !== "clarify") lastTopic.current = result.topic;
+    if (result.guide) { disableLoop(); lastTopic.current = undefined; }
+    else if (result.topic !== "clarify") lastTopic.current = result.topic;
     answerRef.current = result;
     setAnswer(result);
     setHistory(previous => [...previous,result]);
@@ -213,6 +214,9 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     setFull(false);
     setSingle(undefined);
     setAsking(true);
+    // Keep the previous turn for repeat, but never leave an old guide
+    // attached to a failed or cancelled new recording.
+    if (answerRef.current?.guide) setAnswer(undefined);
     setMic("starting");
     const id = epoch.current;
     try {
@@ -264,7 +268,7 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     endConversation();
     const id = epoch.current;
     queueMicrotask(() => {
-      if (id !== epoch.current || document.hidden) return;
+      if (!prompt || id !== epoch.current || document.hidden) return;
       void mediaPlayer.play(signal=>apiClient.prompt(prompt,locale,signal),undefined,()=>rate.current)
         .catch(()=>{ /* The prompt is also shown on screen. */ });
     });

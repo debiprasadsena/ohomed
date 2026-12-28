@@ -59,6 +59,8 @@ See the [change log](CHANGELOG.md) for updates since the last push and the resul
 
 After a successful scan, OhoMed asks what you want to know. Tap a topic, choose **Ask by voice**, or open **View full result**. The microphone records one question at a time. Pause to submit or tap **Send**. The message icon opens the conversation history, where you can replay a specific answer.
 
+**Adult fever information (English).** After a pack or prescription scan, ask “What medicines are commonly used for fever in adults?” Tap **Explore medicines** to open the ingredient list, then select an ingredient for uses and precautions. Prescription playback remains opt-in. This feature uses a limited set of general phrases and two fixed summaries tied to catalogue revisions in `packages/domain/src/feverGuide.ts`. It does not assess personal suitability, check combinations with a scan, or provide doses. The summaries need clinical review before release.
+
 **Medicine packs.** Ask about uses, side effects, ingredients or precautions. Saaras v4 transcribes mixed-language questions with catalogue keyterms. Prism selects a supported topic, and the API uses the matched record to answer. You can interrupt playback to ask a follow-up. Unclear speech prompts clarification, and personal dosing questions route to professional advice. Voice questions cannot change the pack match.
 
 **Prescriptions.** The summary groups selected lines under medicines, lab tests and instructions. It can omit unclear text and dates from test lines. Check the original document for the complete wording and timing. Answers stay silent until you choose **Read aloud** or a playback icon. Use headphones or listen in private.

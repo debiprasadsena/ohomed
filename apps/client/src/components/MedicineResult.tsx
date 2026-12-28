@@ -1,3 +1,6 @@
+import { FeverMedicines } from "./FeverMedicines";
+import { demoLabel } from "./scanLabels";
+import { recovery } from "./scanRecovery";
 import { mark } from "../lib/trial";
 import { conversationLabels } from "./Home";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -13,6 +16,8 @@ import "./MedicineResult.css";
 interface Props {
   scan: ScanStateResponse;
   photo: string;
+  announce?: boolean;
+  sample?: boolean;
   locale: LocaleCode;
   askLabel: string;
   changeLanguage: (locale: LocaleCode) => void;
@@ -74,13 +79,14 @@ const prompts:Record<LocaleCode,[string,string,string,string,string,string,strin
   pa:["ਸਕੈਨ ਪੂਰਾ","ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?","ਪੂਰਾ ਨਤੀਜਾ","ਬੋਲ ਕੇ ਪੁੱਛੋ","ਗੱਲਬਾਤ ਵੇਖੋ","ਮਾਈਕ ਬੰਦ ਕਰੋ","ਖਤਮ"],
 };
 
-export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, restart}: Props) {
+export function MedicineResult({scan, sample=false, announce=true, photo, locale, askLabel, changeLanguage, restart}: Props) {
   const rx = scan.documentText;
   const [rxAsk, scanned, warning] = rxLabels[locale];
   if (rx) askLabel = rxAsk;
   const [ready,question,view,speak,conversation,mute,end] = prompts[locale];
+  const confirmation = sample ? demoLabel[locale] : ready;
   const prompt = rx && locale === "en" ? "What would you like to check?" : question;
-  const audio = useMedicineAudio(scan,locale,ready+". "+prompt);
+  const audio = useMedicineAudio(scan,locale,!announce ? "" : scan.documentPartial ? recovery[locale].partial : confirmation+". "+prompt);
   const sheet = useRef<HTMLDialogElement>(null);
   const drag = useRef(0);
   const [replaying,setReplaying] = useState<number>();
@@ -173,19 +179,20 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
   }
 
   const header = <header>
-    <button className="mr-back" aria-label={asking || audio.full ? t.closeBtn : rx ? t.rescanPrescription : t.rescanMedicine}
+    <button className="mr-back" aria-label={sample || asking || audio.full ? t.closeBtn : rx ? t.rescanPrescription : t.rescanMedicine}
       onClick={asking || audio.full ? audio.endConversation : exit}><ArrowLeft/></button>
     <LanguagePill showGlobe={!audio.full} onOpen={audio.suspend} locale={locale} onChange={changeLanguage}/>
   </header>;
 
   if (!audio.full) {
+    const guide = asking && locale === "en" && mic === "idle" && !muted ? answer?.guide : undefined;
     const privateReply = rx && answer && !busy && mic==="idle" && !finished && !muted;
-    const privacy = privateNotice[locale];
+    const privacy = guide ? "Play only in private." : privateNotice[locale];
     const failed = mic==="blocked" || mic==="failed" || player==="failed";
     const idle = !waiting && !recording && !busy && !muted;
     const phase = muted ? "muted" : privateReply && !failed ? "private" : state;
     const caption = !asking ? ready : failed ? offLabel : privateReply && locale==="en" ? "Private answer"
-      : finished && locale==="en" ? "Your turn" : status;
+      : (finished || guide && !busy) && locale==="en" ? "Your turn" : status;
     const latest = !asking ? prompt : mic==="blocked" ? locale==="en" ? "Allow microphone access to ask by voice." : guidance[locale].unavailable : mic==="failed" ? l.retry : muted ? l.resume :
       waiting && request ? request : answer?.text || (failed ? l.retry : recording ? askLabel : thinking ? thinkingLabel : askLabel);
     const choices = rx ? (["medicine","test","care","unclear"] as const) :
@@ -207,16 +214,18 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
     return <div className="sage-mesh mr voice" lang={locale}>
       <main data-phase={phase}>
         <div className="voice-hero">
-          {photo && <img className="voice-hero-image" src={photo} alt="" />}
+          {!guide && photo && <img className="voice-hero-image" src={photo} alt="" />}
           <div className="voice-hero-content">
             {header}
             <div className="voice-subject">
-            <span className="voice-confirmation" aria-hidden={!showConfirmation}>
-              <Check size={15} strokeWidth={2.5} aria-hidden="true"/>
-              {rx && locale==="en" ? "Prescription scanned" : ready}
+            {guide ? <><h1>Fever in adults</h1><span>General information</span></> : <>
+            <span className="voice-confirmation" aria-hidden={!sample && !showConfirmation}>
+              {!sample && <Check size={15} strokeWidth={2.5} aria-hidden="true"/>}
+              {!sample && rx && locale==="en" ? "Prescription scanned" : confirmation}
             </span>
-            <h1>{rx?t.yourPrescription:product.brandName}</h1>
-            <span>{rx ? locale==="en" ? "Some lines may be unclear" : scanned : product.formulation}</span>
+            <h1>{rx ? sample ? t.sampleHandwrittenRx : t.yourPrescription : product.brandName}</h1>
+            <span>{rx ? scan.documentPartial ? recovery[locale].partial : locale==="en" ? "Some lines may be unclear" : scanned : product.formulation}</span>
+            </>}
             </div>
           </div>
         </div>
@@ -238,6 +247,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
           {asking && <>
             <div role="status">{caption}</div>
             <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>
+            {guide && <FeverMedicines guide={guide} onOpen={() => { if (busy) audio.suspend(); }}/>}
           </>}
           {!asking && <div className="voice-topics">{choices.map(key=>{
             const title=key==="unclear" ? locale==="en"?"Unclear lines":t.cannotConfirm! :
@@ -301,9 +311,9 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
       {header}
       <div className="mr-pack">
         {rx ? <><div className="mr-doc-icon"><FileText/></div>
-          <div><h1>{t.yourPrescription}</h1><span>{scanned}</span></div></> : <>
+          <div><h1>{sample ? t.sampleHandwrittenRx : t.yourPrescription}</h1><span>{sample ? confirmation : scanned}</span></div></> : <>
         {photo && <img src={photo} alt=""/>}
-        <div><h1 title={product.brandName}>{product.brandName}</h1><span>{product.formulation}</span></div></>}
+        <div><h1 title={product.brandName}>{product.brandName}</h1><span>{sample ? confirmation+" · " : ""}{product.formulation}</span></div></>}
         {!asking && <button className="mr-info" aria-label={l.precautions + " · " + t.source}
           aria-haspopup="dialog" onClick={showInfo}><Info/></button>}
       </div>
@@ -337,7 +347,7 @@ export function MedicineResult({scan, photo, locale, askLabel, changeLanguage, r
               </section>;
             }) ?? <p>{rx}</p>}
           </div>
-          <p className="mr-warning mr-document-note">{warning}</p>
+          <p className="mr-warning mr-document-note">{scan.documentPartial ? recovery[locale].partial+" "+warning : warning}</p>
         </> : guided ? <>
           <div className="mr-progress" ref={progress} role="group" aria-label={l.guided}>
             {steps.map((key,i) => <button key={key} aria-label={(i+1) + " · " + l[key]}

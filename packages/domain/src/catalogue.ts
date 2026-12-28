@@ -159,13 +159,15 @@ export const FICTIONAL_CATALOGUE: Record<string, CatalogueItem> = {
   },
 };
 
+export const SAMPLE_RX_LINE = "GlucoFict 500 mg — 1 tab OD after dinner";
+
 export const FICTIONAL_PRESCRIPTIONS: Record<string, FictionalPrescription> = {
   "rx-glucofict-verified": {
     id: "rx-glucofict-verified",
     linkedProductId: "glucofict-500",
     readable: true,
     simulatedVerified: true,
-    cropNote: "Line 1 crop: 'GlucoFict 500 mg — 1 tab OD after dinner'",
+    cropNote: `Line 1 crop: '${SAMPLE_RX_LINE}'`,
     dose: "1 tablet",
     route: "By mouth",
     frequency: "Once daily",
