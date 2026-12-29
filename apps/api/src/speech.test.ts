@@ -12,6 +12,18 @@ const scan = evaluateScan({scanId:"speech", revision:1, answers:[], packViews:[p
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+it("uses uncached synthesis for the same language when streaming fails before playback",async()=>{
+  vi.spyOn(sarvamClient,"streamSpeech").mockRejectedValue(new Error("offline"));
+  const fallback=vi.spyOn(sarvamClient,"synthesizeSpeech").mockResolvedValue({
+    provider:"sarvam_bulbul",audioBase64:"AQID",
+  });
+  const clip=turnSpeech("ପରୀକ୍ଷା CBC",request);
+  while (!clip.done) await clip.changed;
+  expect(clip.failed).toBe(false);
+  expect(clip.bytes).toBe(3);
+  expect(fallback).toHaveBeenCalledWith({text:"ପରୀକ୍ଷା CBC",locale:"or",speed:"normal",private:true});
+});
+
 it("shares screen translations and audio while retaining exact catalogue amounts", async () => {
   const translate = vi.spyOn(sarvamClient,"translateText").mockResolvedValue({
     provider:"sarvam_translate", translatedText:"ଔଷଧ",

@@ -4,7 +4,7 @@ type Document = { partial?: boolean; error?: unknown; page_count?: number; pages
 
 // Sarvam returns documents -> pages -> blocks. Never flatten a failed page
 // into a seemingly complete prescription, or mix table cells across rows.
-export function documentLines(input: unknown): string[] {
+export function documentLines(input: unknown, onBlankPage?:()=>void): string[] {
   const result = input as { status?: string; documents?: Document[] };
   if (result?.status !== "completed" || !Array.isArray(result.documents) ||
       result.documents.length !== 1) return [];
@@ -20,7 +20,10 @@ export function documentLines(input: unknown): string[] {
       block.text.replace(/<\/tr>|<br\s*\/?>/gi,"\n").replace(/<\/t[dh]>/gi," | ")
         .replace(/<[^>]+>/g," ").replace(/&nbsp;/gi," ").split("\n")
         .map(line => line.trim().replace(/[ \t]+/g," ")).filter(Boolean) : []);
-    if (!pageLines.length) return [];
+    if (!pageLines.length) {
+      if (doc.pages.length === 1 && blocks.every(block=>typeof block.text==="string" && !block.text.trim())) onBlankPage?.();
+      return [];
+    }
     if (index) lines.push("");
     lines.push(...pageLines);
   }

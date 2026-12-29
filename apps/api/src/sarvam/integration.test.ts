@@ -46,6 +46,26 @@ describe("Sarvam request contracts with simulated responses", () => {
     vi.unstubAllEnvs();
   });
   const photo = { imageBase64:"AA==",mimeType:"image/jpeg",locale:"en",mode:"mixed",scanMode:"prescription" } as const;
+  it.each(["Clinic",""])("re-reads a confirmed photo once after sparse OCR: %s", async text=>{
+    http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+      .mockResolvedValueOnce(Response.json({status:"completed"}))
+      .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text}]}]})))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"subject":"text"}'}}]}))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:JSON.stringify({
+        isPrescription:true,lines:["Rx","Tab Example 10 mg","Tests: CBC"]
+      })}}]}));
+    const doc = await sarvamClient.parseDocument(photo);
+    expect(doc.extracted?.prescriptionSummary).toBe("Rx\nTab Example 10 mg\nTests: CBC");
+    expect(http).toHaveBeenCalledTimes(5);
+  });
+  it("never replaces a damaged order with a clean-looking second reading", async()=>{
+    http.mockResolvedValueOnce(Response.json({job_id:"id"}))
+      .mockResolvedValueOnce(Response.json({status:"completed"}))
+      .mockResolvedValueOnce(Response.json(result({pages:[{page_num:1,blocks:[{text:"Rx\nTab Example 10 mg\n[unclear] after food"}]}]})))
+      .mockResolvedValueOnce(Response.json({choices:[{message:{content:'{"subject":"text"}'}}]}));
+    expect((await sarvamClient.parseDocument(photo)).lines).toEqual([]);
+    expect(http).toHaveBeenCalledTimes(4);
+  });
   it.each(["handwriting","framing","text"])("keeps the visual reason %s separate from OCR text",async subject=>{
     http.mockResolvedValueOnce(Response.json({job_id:"id"}))
       .mockResolvedValueOnce(Response.json({status:"completed"}))
@@ -209,6 +229,10 @@ describe("Sarvam request contracts with simulated responses", () => {
     expect(JSON.parse(String(init?.body))).toMatchObject({
       language_code:(locale === "or" ? "od" : locale) + "-IN", model:"bulbul:v4-flash",speaker:expect.any(String),
     });
+  });
+  it("distinguishes a speech service failure from unclear speech",async()=>{
+    http.mockResolvedValueOnce(new Response(null,{status:503}));
+    await expect(sarvamClient.transcribeSpeech({locale:"en",audioBase64:"UklGRg=="})).rejects.toThrow("Speech recognition unavailable");
   });
   it("biases recognition toward scanned terms and keeps language confidence separate", async () => {
     http.mockResolvedValue(Response.json({transcript:"Naxdom",language_probability:0.99}));

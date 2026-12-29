@@ -220,9 +220,14 @@
 .voice-intro {display:flex;flex-direction:column;align-items:center;margin-bottom:12px}
 .voice-intro [role=status] {margin:0 0 8px}
 .voice-intro .voice-latest {font-weight:800;font-size:24px;max-width:260px;text-wrap:balance}
-.voice-stage:before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(ellipse min(48%,185px) 170px at center,#a5ead36b,transparent)}
-.voice .voice-wave {width:min(290px,100%);height:108px}
+.voice .voice-wave {width:min(290px,100%);height:108px;position:relative;background:transparent}
+/* Anchor the glow to the wave, independent of the answer's line count. */
+.voice-wave::before {
+  content:"";position:absolute;pointer-events:none;z-index:-1;
+  inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(96vw,400px);height:340px;
+  background:radial-gradient(ellipse 50% 50%,#a5ead354 0%,#a5ead326 45%,#a5ead300 98%);
+}
 .voice-wave span {position:relative;width:100%;height:100%;color:var(--primary)}
 .voice-wave i {position:absolute;top:50%;translate:-50% -50%;width:5px;background:currentColor;border-radius:99px}
 [data-phase=listening] .voice-wave span {color:#00877e;transform:scaleY(var(--level,.55))}
@@ -239,11 +244,22 @@
 }
 .voice-measure {position:absolute;inset:0 4px auto;visibility:hidden;pointer-events:none}
 .voice-measure span {display:inline-block;white-space:pre;vertical-align:top}
+.voice-spoken-track {padding-block:1.65em}
 .voice-spoken-track > div {
   height:1.65em;opacity:0;transform:scale(.9);white-space:nowrap;
 }
 .voice-spoken-track .current {opacity:1;transform:scale(1)}
 .voice-spoken-track .neighbor {opacity:.34}
+.voice-spoken-track[data-browse=true] {
+  box-sizing:border-box;height:100%;overflow-y:auto;scroll-snap-type:y mandatory;
+  scrollbar-width:none;overscroll-behavior:contain;
+}
+.voice-spoken-track[data-browse=true] > div {scroll-snap-align:center}
+.voice-spoken-track[data-browse=true]::-webkit-scrollbar {display:none}
+.voice-stage:has(.voice-topics) [role=status] ~ .voice-latest {
+  display:block;font-size:18px;line-height:1.4;
+}
+.voice-stage [role=status] ~ .voice-topics {margin-top:12px}
 @media(prefers-reduced-motion:no-preference) {
   .voice-spoken-track {transition:transform var(--motion-flow) var(--ease-flow)}
   .voice-spoken-track > div {transition:opacity var(--motion-enter) ease,transform var(--motion-flow) var(--ease-flow)}

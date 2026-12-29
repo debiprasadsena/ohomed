@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { FeverGuide, LocaleCode, ScanStateResponse, VoiceAnswerRequest, VoiceTopic } from "@ohomed/contracts";
+import { prescriptionNarration, type PrescriptionSection, type FeverGuide, type LocaleCode, type ScanStateResponse, type VoiceAnswerRequest, type VoiceTopic } from "@ohomed/contracts";
 import { mark, pauseMs, trial } from "../lib/trial";
 import { apiClient } from "../lib/api";
-import { mediaPlayer, voiceRecorder } from "../lib/media";
+import { mediaPlayer, speakOnDevice, voiceRecorder } from "../lib/media";
 
 export const steps = ["identity", "uses", "ingredients", "precautions"] as const;
 type Section = typeof steps[number] | VoiceTopic | "document";
 type Player = "idle" | "finished" | "loading" | "deferred" | "playing" | "paused" | "failed";
-type Recording = "idle" | "starting" | "listening" | "sending" | "blocked" | "failed";
-export type Answer = {guide?: FeverGuide; topic: VoiceTopic; transcript?: string; text?: string; turnId?: string};
+type Recording = "idle" | "starting" | "listening" | "sending" | "blocked" | "failed" | "unavailable";
+export type Answer = {guide?: FeverGuide; topic: VoiceTopic; transcript?: string; text?: string; turnId?: string; showTopics?:boolean; documentTopic?:PrescriptionSection["kind"]};
 
-export function useMedicineAudio({scanId, revision, documentText}: ScanStateResponse, locale: LocaleCode, prompt:string) {
+export function useMedicineAudio({scanId, revision, documentText, documentSections}: ScanStateResponse, locale: LocaleCode, prompt:string) {
   const [index, setIndex] = useState(0);
   const [player, setPlayer] = useState<Player>("idle");
   const [slow, setSlow] = useState(() => {
@@ -127,22 +127,37 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
   }
 
   async function replay(result:Answer, follow = false) {
-    if (!result.turnId || !result.text || document.hidden) return;
+    if ((!result.turnId && !result.documentTopic) || !result.text || document.hidden) return;
     cancel();
     const id = epoch.current;
     setPlayer("loading");
     try {
-      await mediaPlayer.play(signal => apiClient.streamPlayback({
-        scanId,revision,locale,speed:"normal",section:"clarify",turnId:result.turnId,
-        confirmedPrivatePlayback:Boolean(documentText)
-      },signal), () => {
+      let started=false;
+      let denied=false;
+      const onStart=()=>{
+        started=true;
         if (id === epoch.current) { setPlayer("playing"); mark("voice-playing"); }
-      }, () => rate.current);
+      };
+      try {
+        await mediaPlayer.play(async signal => {
+          const response=await apiClient.streamPlayback({
+            scanId,revision,locale,speed:"normal",section:"clarify",turnId:result.turnId,
+            confirmedPrivatePlayback:Boolean(documentText),documentTopic:result.documentTopic
+          },signal);
+          denied=response.status>=400 && response.status<500;
+          return response;
+        },onStart,() => rate.current);
+      } catch (error) {
+        if (started || denied || id!==epoch.current) throw error;
+        const controller=new AbortController();
+        pending.current=controller;
+        await speakOnDevice(result.text,locale,rate.current,controller.signal,onStart);
+      }
       if (id !== epoch.current) return;
       setPlayer("finished");
       if (follow && conversationRef.current && !mutedRef.current) {
         restart.current = window.setTimeout(() => {
-          if (id === epoch.current && conversationRef.current && !mutedRef.current && !document.hidden) void ask();
+          if (id === epoch.current && conversationRef.current && !mutedRef.current && !document.hidden) void ask(true);
         }, 220);
       }
     } catch {
@@ -161,21 +176,33 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     if (documentText && response.showDocument) { openFull(); return; }
     if (!response.answer || !response.turnId) throw new Error("No answer");
     const result:Answer = {topic:response.topic ?? "clarify",transcript:label ?? response.transcript,
-      guide:response.guide,text:response.answer,turnId:response.turnId};
+      guide:response.guide,text:response.answer,turnId:response.turnId,showTopics:response.showTopics};
     cancel();
     if (result.guide) { disableLoop(); lastTopic.current = undefined; }
     else if (result.topic !== "clarify") lastTopic.current = result.topic;
     answerRef.current = result;
     setAnswer(result);
     setHistory(previous => [...previous,result]);
-    // Starting a voice turn is consent to hear its spoken answer. This also
-    // applies to prescription conversations, which previously stopped after
-    // rendering the private reply and required a second tap.
-    if (!documentText || conversationRef.current) void replay(result,true);
+    const speak = !documentText || conversationRef.current || !!input.choice;
+    if (result.showTopics) disableLoop();
+    if (speak) void replay(result,!input.choice);
   }
 
   async function choose(choice:NonNullable<VoiceAnswerRequest["choice"]>,label:string) {
-    cancel();
+    suspend();
+    mediaPlayer.unlock();
+    const section = documentText && documentSections?.find(item=>item.kind===choice);
+    if (section) {
+      // A topic tap reads only this section and never opens the microphone.
+      const result:Answer = {topic:"clarify",transcript:label,documentTopic:section.kind,
+        text:prescriptionNarration(locale,section.kind,section.lines)};
+      answerRef.current=result;
+      setHistory(previous=>[...previous,result]);
+      setAnswer(result);
+      setAsking(true);
+      void replay(result);
+      return;
+    }
     setAnswer(undefined);
     setAsking(true);
     setMic("sending");
@@ -193,14 +220,14 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
 
   async function send(id = epoch.current) {
     if (id !== epoch.current || sending.current) return;
-    if (voiceRecorder.hasSpeech() === false) return silence(id);
     const end = voiceRecorder.lastSoundTime();
     if (trial && end) performance.mark("oho-voice-last-sound", {startTime:end});
     mark("voice-send", {pauseMs});
     sending.current = true;
     setMic("sending");
+    let audioBase64 = "";
     try {
-      const audioBase64 = await voiceRecorder.stop();
+      audioBase64 = await voiceRecorder.stop();
       if (id !== epoch.current) return;
       if (!audioBase64) throw new Error("Empty recording");
       await requestAnswer(id,{audioBase64});
@@ -208,12 +235,12 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
       if (id === epoch.current) {
         suspend();
         setAnswer(undefined);
-        setMic("failed");
+        setMic(audioBase64 ? "unavailable" : "failed");
       }
     }
   }
 
-  async function ask() {
+  async function ask(followUp=false) {
     if (document.hidden || mutedRef.current) return;
     conversationRef.current = true;
     setConversationActive(true);
@@ -223,16 +250,23 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     setAsking(true);
     // Keep the previous turn for repeat, but never leave an old guide
     // attached to a failed or cancelled new recording.
-    if (answerRef.current?.guide) setAnswer(undefined);
+    setAnswer(undefined);
     setMic("starting");
     const id = epoch.current;
     try {
       await voiceRecorder.start(() => {
-        if (conversationRef.current && voiceRecorder.hasSpeech() === undefined) silence(id);
-        else void send(id);
+        void send(id);
       }, level => {
         wave.current?.style.setProperty("--level", String(0.22 + level * 0.9));
-      }, () => silence(id));
+      }, () => {
+        if (id!==epoch.current || sending.current) return;
+        // An unanswered automatic follow-up is the end of the conversation.
+        if (followUp && answerRef.current) {
+          suspend();
+          setAnswer(answerRef.current);
+          setPlayer("finished");
+        } else silence(id);
+      });
       if (epoch.current !== id) return;
       setMic("listening");
     } catch {

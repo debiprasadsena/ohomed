@@ -181,6 +181,19 @@ describe("OhoMed API contracts", () => {
       const privateTurn = await (await ask()).json() as {topic?:string; answer?:string; turnId?:string};
       expect(privateTurn).toMatchObject({topic:"refer",answer:expect.stringContaining("pharmacist")});
       expect(privateTurn.turnId).toMatch(/^turn_/);
+      transcribe.mockRejectedValueOnce(new Error("offline"));
+      expect((await ask()).status).toBe(503);
+      classify.mockResolvedValueOnce("clarify");
+      const retry = await (await ask()).json();
+      expect(retry).toMatchObject({showTopics:true,answer:"I didn’t catch that. Tap a topic below or ask again."});
+      const selected = await (await post("/api/scans/"+scan.scanId+"/voice-answer",
+        {questionId:"ask-document",choice:"test",previousTurnId:retry.turnId})).json();
+      expect(selected).toMatchObject({showTopics:false,answer:"Lab tests\nCBC"});
+      const topicPlayback = (confirmedPrivatePlayback:boolean) => post("/api/results/"+scan.scanId+"/playback",{
+        scanId:scan.scanId,section:"clarify",documentTopic:"care",speed:"normal",confirmedPrivatePlayback,
+      });
+      expect((await topicPlayback(false)).status).toBe(403);
+      expect(await (await topicPlayback(true)).json()).toMatchObject({allowed:true,textToSpeak:"Care & follow-up\nRest"});
       transcribe.mockResolvedValueOnce({provider:"sarvam_saaras",transcript:"Tell me about fever medicines",needsConfirmation:false});
       const fever = await (await ask()).json();
       expect(fever.guide.kind).toBe("adult-fever");
@@ -385,6 +398,11 @@ describe("OhoMed API contracts", () => {
       locale:"en",revision:scan.revision,questionId:"ask-document",choice:"medicine",
     })).json();
     expect(answer.answer).toContain(scan.documentText);
+    const odia=await (await post("/api/scans/"+scan.scanId+"/voice-answer",{
+      locale:"or",revision:scan.revision,questionId:"ask-document",choice:"medicine",
+    })).json();
+    expect(odia.answer).toContain("GlucoFict 500 mg — 1 tab OD ରାତି ଖାଇବା ପରେ");
+    expect(odia.answer).toContain("ଔଷଧ");
     expect(answer.turnId).toMatch(/^turn_/);
     const playback=await post("/api/results/"+scan.scanId+"/playback",{scanId:scan.scanId,
       revision:scan.revision,locale:"en",speed:"normal",section:"clarify",turnId:answer.turnId});

@@ -1,10 +1,39 @@
 import { expect, it } from "vitest";
 import { prescriptionSections } from "./prescription";
 import { evaluateScan, evaluatePlayback } from "./decision";
+import { prescriptionNarration } from "@ohomed/contracts";
+
+it("keeps drug and test names literal in mixed-language prescription playback",()=>{
+  const result=scan("Rx\nTab Example 10 mg after food\nTests: CBC, TSH\nAdvice: Rest");
+  const spoken=evaluatePlayback(result,{scanId:"rx",locale:"hi",speed:"normal",section:"document",confirmedPrivatePlayback:true});
+  expect(spoken.textToSpeak).toContain("Tab Example 10 mg खाने के बाद");
+  expect(spoken.textToSpeak).toContain("जाँचें\nCBC, TSH");
+  expect(spoken.textToSpeak).toContain("आराम");
+  expect(result.documentText).toContain("after food");
+  expect(prescriptionNarration("or","care",["Do not take after food"])).toContain("Do not take after food");
+});
 
 const scan = (text: string) => evaluateScan({
   scanId:"rx", scanMode:"prescription", revision:1, answers:[],
   extractedPack:{isPrescription:true, evidenceLineIds:[], prescriptionSummary:text},
+});
+
+it("keeps laboratory readings and examination history out of prescription playback",()=>{
+  const observations = "ALT 98 AST 58 U Acid 9.46 G.T\nGeneral Examination / Allergies\nSmoker – 3/day";
+  expect(scan("Rx\n"+observations).documentText).toBeUndefined();
+  expect(scan("Rx\nTab Example 10 mg\n"+observations).documentText).toBe("Tab Example 10 mg");
+  expect(prescriptionSections("Medicines:\nALT 98 AST 58\n1-0-1")).toEqual([]);
+  expect(prescriptionSections("Rx\nUric Acid ② – Tab Example 10/\n1-0-1\nAdvice: Rest"))
+    .toEqual([{kind:"care",lines:["Rest"]}]);
+});
+
+it("keeps a legible order next to a blank field, but withholds uncertain directions",()=>{
+  for (const line of ["Notes: ?", "Phone: ?"]) {
+    const result = scan("Rx\nTab Example 10 mg\n"+line);
+    expect(result.documentPartial).toBe(true);
+    expect(result.documentText).toBe("Tab Example 10 mg");
+  }
+  expect(scan("Rx\nTab Example 10 mg\nNotes: ? after food").documentText).toBeUndefined();
 });
 
 it("keeps instructions and restrictions in reading order without administrative blocks", () => {

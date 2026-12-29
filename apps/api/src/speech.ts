@@ -49,14 +49,27 @@ class Clip {
       }
       this.narration = text;
       this.ready();
-      const stream = await sarvamClient.streamSpeech({text,locale,speed});
-      for await (const chunk of stream) {
-        this.bytes += chunk.length;
-        if (this.bytes > 4_000_000) throw new Error("Clip too long");
-        this.chunks.push(Buffer.from(chunk));
-        this.wake();
+      // Avoid replaying a partial answer if the connection drops mid-stream.
+      try {
+        const stream = await sarvamClient.streamSpeech({text,locale,speed});
+        for await (const chunk of stream) {
+          if (!chunk.length) continue;
+          this.bytes += chunk.length;
+          if (this.bytes > 4_000_000) throw new Error("Clip too long");
+          this.chunks.push(Buffer.from(chunk));
+          this.wake();
+        }
+      } catch (error) {
+        if (this.bytes) throw error;
       }
-      if (!this.bytes) this.failed = true;
+      if (!this.bytes) {
+        const fallback = await sarvamClient.synthesizeSpeech({text,locale,speed,private:true});
+        if (!fallback.audioBase64) throw new Error("No speech returned");
+        const audio = Buffer.from(fallback.audioBase64,"base64");
+        if (!audio.length || audio.length>4_000_000) throw new Error("Invalid clip");
+        this.bytes=audio.length;
+        this.chunks.push(audio);
+      }
     } catch {
       this.failed = true;
     } finally {

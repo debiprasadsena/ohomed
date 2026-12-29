@@ -2,7 +2,7 @@ import { prescriptionSections, hasUnreadableText } from "./prescription";
 import { hasPrescriptionEvidence, possiblePrescription, splitEvidence } from "./subject";
 import { evaluatePack } from "./pack";
 import {
-  LANGUAGE_CAPABILITIES, missingSubject, prescriptionHeading, speakUncertainty,
+  LANGUAGE_CAPABILITIES, missingSubject, prescriptionNarration, speakUncertainty,
   type PrescriptionSection,
   type LocaleCode,
   type PlaybackRequest,
@@ -360,13 +360,13 @@ export function evaluatePlayback(
     if (request.section === "document" && request.confirmedPrivatePlayback) {
       return { allowed: true, locale: request.locale, revision: scan.revision,
         textToSpeak: warning + "\n" + (scan.documentSections?.map(({kind,lines}) =>
-          prescriptionHeading(request.locale, kind) + "\n" + lines.join("\n")).join("\n\n") ?? scan.documentText) };
+          prescriptionNarration(request.locale,kind,lines,true)).join("\n\n") ?? scan.documentText) };
     }
     if (request.section === "refer" || request.section === "clarify") {
       return { allowed:true, locale:request.locale, revision:scan.revision,
         textToSpeak:request.section === "refer"
           ? "I can read the scan, but I cannot confirm medicine names or doses. Please ask your doctor or pharmacist to check the original prescription."
-          : "You can ask me to show the prescription or explain how to check this scan. Tap play to hear the private text." };
+          : "I didn’t catch that. Tap a topic below or ask again." };
     }
     if (request.section === "product" || request.section === "precautions") {
       return { allowed:true, locale:request.locale, revision:scan.revision, textToSpeak:warning };

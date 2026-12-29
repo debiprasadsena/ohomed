@@ -242,6 +242,11 @@ export function App() {
     setPackReady(false);
     setCaptureHint(null);
     setNoDetail(false);
+    if (automaticFrame && step==="guide" && target==="prescription" && reading && !reason.detectedSubject) {
+      rejectedFrame.current=automaticFrame;
+      setCaptureHint(unreadable ? words[reading] : UI_TRANSLATIONS[locale].alignRxHint!);
+      return;
+    }
     if (automaticFrame && step==="guide" && reason.reasonCode==="unclear_subject" && !unreadable) {
       rejectedFrame.current=automaticFrame;
       setWrongCamera(true);
@@ -254,7 +259,7 @@ export function App() {
         step==="alternative" && !finalPack ? words.alternative :
         reading==="framing" ? undefined : reason.heading ? [reason.explanation,reason.nextUsefulAction].join(" ") : reason.nextUsefulAction,
       pharmacist:stop || unreadable || reason.offerPharmacistHelp,
-      offerUpload:step==="alternative" && !finalPack && !unreadable && !reason.detectedSubject,
+      offerUpload:!reason.detectedSubject && (target==="prescription" || (step==="alternative" && !finalPack && !unreadable)),
       switchTo:reason.detectedSubject,
       resetPack:finalPack,
       speak:step==="guide" || stop || finalPack || !!reason.detectedSubject,
@@ -621,7 +626,7 @@ export function App() {
         steadyCount += 1;
         setPackReady(true);
         if (documentMode && compareFrames) {
-          const canvas = cameraController.snapshot(v, null, 1440);
+          const canvas = cameraController.snapshot(v, null, 1920);
           const score = canvas ? cameraController.writingScore(canvas) : 0;
           mark("rx-page", {sample:steadyCount,score});
           if (canvas && (!page || score >= page.score)) page = {score, canvas, reference:reference()};
@@ -635,7 +640,7 @@ export function App() {
           // A blurry frame should not permanently disable automatic capture.
           capturing = true;
           steadyCount = 0;
-          const frame = page ? cameraController.encode(page.canvas,1440,true) : best;
+          const frame = page ? cameraController.encode(page.canvas,1920,true) : best;
           const captured = page?.reference ?? reference();
           page = undefined;
           if (frame && !frame.isBlurry) lastFrame.current = captured;
@@ -849,7 +854,7 @@ export function App() {
     }
     const isDoc = cameraTarget === "prescription";
     if (isDoc) mark(automaticFrame ? "rx-auto" : "rx-manual");
-    const maxDim = isDoc || followUp ? 1440 : 1080;
+    const maxDim = isDoc ? 1920 : followUp ? 1440 : 1080;
     const frame = best ?? cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
     setPackReady(false);
     if (!frame) {
@@ -857,6 +862,11 @@ export function App() {
       return;
     }
     if (frame.isBlurry) {
+      if (isDoc && automaticFrame) {
+        // A moving preview is not another failed user attempt.
+        setCaptureHint(guidance[locale].steady);
+        return;
+      }
       // Count distinct attempts, not every frame in a burst.
       if (!automaticFrame || Date.now()-lastBlur.current>=6000) {
         lastBlur.current=Date.now();

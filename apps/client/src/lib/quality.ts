@@ -1,3 +1,33 @@
+// Fit the long paper edges only when both are visible against a darker
+// surface. Don't straighten a table, a shadow or a page touching the frame.
+export function pageEdges(luma:Float32Array,width:number) {
+  const height=luma.length/width;
+  const rows:{y:number;left:number;right:number}[]=[];
+  for(let y=0;y<height;y++) {
+    let left=width,right=-1,count=0;
+    for(let x=0;x<width;x++) {
+      const value=luma[y*width+x]!;
+      if(value<170) continue;
+      left=Math.min(left,x);right=x;count++;
+    }
+    if(right-left<width*.42) continue;
+    if(left<4 || right>=width-4 || count<(right-left)*.68 ||
+       luma[y*width+left-4]!>120 || luma[y*width+right+4]!>120) return;
+    rows.push({y,left,right});
+  }
+  if(rows.length<height*.52) return;
+  const first=rows[0]!,last=rows[rows.length-1]!;
+  if(first.y<3 || last.y>=height-3 || last.y-first.y+1!==rows.length) return;
+  const dl=last.left-first.left,dr=last.right-first.right;
+  const shift=Math.max(Math.abs(dl),Math.abs(dr));
+  if(shift<3 || shift>width*.12) return;
+  for(const row of rows) {
+    const t=(row.y-first.y)/(last.y-first.y);
+    if(Math.abs(row.left-first.left-t*dl)>2 || Math.abs(row.right-first.right-t*dr)>2) return;
+  }
+  return {first,last};
+}
+
 // Count clusters of clipped pixels, rather than rejecting a bright background.
 export function hasGlare(pixels: Uint8ClampedArray, width: number) {
   const height = pixels.length / (4 * width);

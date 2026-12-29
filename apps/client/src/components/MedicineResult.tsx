@@ -79,7 +79,15 @@ const prompts:Record<LocaleCode,[string,string,string,string,string,string,strin
   pa:["ਸਕੈਨ ਪੂਰਾ","ਕੀ ਜਾਣਨਾ ਚਾਹੁੰਦੇ ਹੋ?","ਪੂਰਾ ਨਤੀਜਾ","ਬੋਲ ਕੇ ਪੁੱਛੋ","ਗੱਲਬਾਤ ਵੇਖੋ","ਮਾਈਕ ਬੰਦ ਕਰੋ","ਖਤਮ"],
 };
 
-function SpokenWheel({text, fraction}: {text:string; fraction:number}) {
+function SpokenWheel({text, fraction, browse=false}: {text:string; fraction:number; browse?:boolean}) {
+  const [selected,setSelected] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if (!browse && track.current) {
+      track.current.scrollTop=0;
+      setSelected(0);
+    }
+  },[browse]);
   const measure = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<string[]>([]);
   useLayoutEffect(() => {
@@ -128,6 +136,7 @@ function SpokenWheel({text, fraction}: {text:string; fraction:number}) {
   let active = 0;
   let end = counts[0] ?? 0;
   while (active + 1 < lines.length && position >= end) end += counts[++active]!;
+  if (browse) active=Math.min(selected,Math.max(0,lines.length-1));
 
   return <div className="voice-spoken-wheel" role="group" aria-label={text}>
     <div className="voice-measure" ref={measure} aria-hidden="true">
@@ -135,8 +144,13 @@ function SpokenWheel({text, fraction}: {text:string; fraction:number}) {
         {part.trim().replace(/\s+/g," ").split(/(?<=[/ \u2010-])/u).map((word,j) => <span key={j}>{word}</span>)}
       </div>)}
     </div>
-    <div className="voice-spoken-track" aria-hidden="true"
-      style={{transform:`translateY(${(1-active)*1.65}em)`}}>
+    <div ref={track} className="voice-spoken-track" data-browse={browse} aria-hidden={!browse}
+      tabIndex={browse ? 0 : undefined}
+      onScroll={browse ? event=>{
+        const el=event.currentTarget;
+        setSelected(Math.max(0,Math.round(el.scrollTop / (el.clientHeight/3))));
+      } : undefined}
+      style={{transform:`translateY(${browse ? 0 : -active*1.65}em)`}}>
       {lines.map((line,i) => <div key={i} dir="auto"
         className={i===active ? "current" : Math.abs(i-active)===1 ? "neighbor" : ""}>{line}</div>)}
     </div>
@@ -147,9 +161,8 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
   const rx = scan.documentText;
   const [rxAsk, scanned, warning] = rxLabels[locale];
   if (rx) askLabel = rxAsk;
-  const [ready,question,view,speak,conversation,mute,end] = prompts[locale];
+  const [ready,prompt,view,speak,conversation,mute,end] = prompts[locale];
   const confirmation = sample ? demoLabel[locale] : ready;
-  const prompt = rx && locale === "en" ? "What would you like to check?" : question;
   const audio = useMedicineAudio(scan,locale,!announce ? "" : scan.documentPartial ? recovery[locale].partial : confirmation+". "+prompt);
   const sheet = useRef<HTMLDialogElement>(null);
   const drag = useRef(0);
@@ -182,7 +195,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
   const busy = loading || speaking || paused;
   const thinking = waiting || loading;
   const state = recording ? "listening" : thinking ? "thinking" : speaking ? "speaking"
-    : mic === "blocked" || mic === "failed" || player === "failed" ? "error" : "idle";
+    : mic === "blocked" || mic === "failed" || mic==="unavailable" || player === "failed" ? "error" : "idle";
   const [offLabel, thinkingLabel, cancelLabel, interruptLabel] = voiceLabels[locale];
   const status = recording ? t.listeningVoice : speaking ? t.ohoSpeaking
     : mic === "starting" ? conversationLabels[locale][3] : thinking ? thinkingLabel : offLabel;
@@ -262,19 +275,22 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
 
   if (!audio.full) {
     const guide = asking && locale === "en" && mic === "idle" && !muted ? answer?.guide : undefined;
-    const privateReply = rx && answer && !busy && mic==="idle" && !finished && !muted;
+    const showTopics = rx && asking && (answer?.showTopics || state==="error");
+    const privateReply = rx && answer && !answer.showTopics && !busy && mic==="idle" && !finished && !muted;
     const privacy = guide ? "Play only in private." : privateNotice[locale];
-    const failed = mic==="blocked" || mic==="failed" || player==="failed";
+    const failed = state==="error";
     const idle = !waiting && !recording && !busy && !muted;
     const retryTopic = idle && player==="failed" && !answer && request;
     const retryAudio = idle && player==="failed" && answer;
     const phase = muted ? "muted" : privateReply && !failed ? "private" : state;
-    const caption = !asking ? ready : failed ? offLabel : privateReply && locale==="en" ? "Private answer"
+    const caption = !asking ? ready : retryAudio ? guidance[locale].unavailable : mic==="unavailable" || retryTopic ? (locale==="en" ? "Try again" : l.again) : failed ? offLabel : privateReply ? (locale==="en" ? "Private answer · Tap Read aloud" : t.listen)
       : (finished || guide && !busy) && locale==="en" ? "Your turn" : status;
     const latest = !asking ? prompt : mic==="blocked" ? locale==="en" ? "Allow microphone access to ask by voice." : guidance[locale].unavailable : mic==="failed" ? l.retry : muted ? l.resume :
+      mic==="unavailable" ? (locale==="en" ? rx ? "Voice unavailable. Choose a topic below." : "Voice unavailable. Try again." : prompt) :
       retryTopic ? (locale==="en" ? "Couldn’t load the answer. Try again." : t.cannotConfirm) :
       waiting && request ? request[1] : answer?.text || (failed ? l.retry : recording ? askLabel : thinking ? thinkingLabel : askLabel);
-    const choices = rx ? (["medicine","test","care","unclear"] as const) :
+    const choices = rx ? (["medicine","test","care","unclear"] as const).filter(key=>
+      key==="unclear" || !scan.documentSections?.length || scan.documentSections.some(section=>section.kind===key)) :
       (["uses","side_effects","ingredients","precautions"] as const);
     function openSheet() {
       if (busy || recording || waiting || conversationActive || muted) audio.suspend();
@@ -315,7 +331,8 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
           {!asking && <div className="voice-intro">
             <p className="voice-latest" dir="auto" aria-live="polite">{latest}</p>
           </div>}
-          <button className="voice-wave" onClick={action} aria-label={label}>
+          <button className="voice-wave" onClick={privateReply && !retryAudio ? ()=>void audio.replay(answer,true) : action}
+            aria-label={privateReply ? t.listen : label}>
             <span ref={audio.wave} aria-hidden="true">{Array.from({length:27},(_,i)=>{
               const d=i-13;
               const h = thinking ? 13 : muted || phase==="private" ? 5 :
@@ -328,22 +345,27 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
           </button>
           {asking && <>
             <div role="status"><span key={caption}>{caption}</span></div>
-            {answer?.text && (speaking || finished) ?
-              <SpokenWheel key={answer.turnId} text={answer.text} fraction={finished ? 1 : spokenFraction}/>
+            {answer?.text && !answer.showTopics && !muted && mic==="idle" ?
+              <SpokenWheel key={answer.turnId ?? answer.documentTopic} text={answer.text} browse={!busy && !finished}
+                fraction={loading ? 0 : finished ? 1 : spokenFraction}/>
+              : mic==="sending" ?
+              <SpokenWheel text={request?.[1] ?? thinkingLabel} fraction={0}/>
               : <p className="voice-latest" dir="auto" aria-live={rx?"off":"polite"}>{latest}</p>}
             {guide && <FeverMedicines guide={guide} onOpen={() => { if (busy) audio.suspend(); }}/>}
           </>}
-          {!asking && <div className="voice-topics">{choices.map(key=>{
+          {(!asking || showTopics) && <div className="voice-topics">{choices.map(key=>{
+            if (showTopics && key==="unclear") return null;
             const title=key==="unclear" ? locale==="en"?"Unclear lines":t.cannotConfirm! :
               key==="medicine"||key==="test"||key==="care" ? key==="care" && locale==="en" ? "Instructions" :
               prescriptionHeading(locale,key) : key==="uses"&&locale==="en"?"Uses":l[key];
-            return <button key={key} onClick={()=>{setRequest([key,title]);void audio.choose(key,title);}}>{title}</button>;
-          })}</div>}
+            return <button key={key} aria-label={rx ? title+" · "+t.listen : undefined}
+              onClick={()=>{setRequest([key,title]);void audio.choose(key,title);}}>
+              {title}</button>;
+          })}{showTopics && <button onClick={audio.openFull}>{view}</button>}</div>}
         </div>
         <footer>
           {!asking ? <button onClick={audio.openFull}>{view}</button> : <>
-            {retryAudio && <p role="alert">{guidance[locale].unavailable}</p>}
-            {rx && idle && answer && <small className="voice-privacy">{privacy}</small>}
+            {rx && idle && answer && !answer.showTopics && !showTopics && <button onClick={audio.openFull}>{view}</button>}
           </>}
           <div className={"mr-actions"+(!asking ? " voice-home-actions" : "")}>
             {privateReply || retryAudio

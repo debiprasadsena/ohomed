@@ -1,5 +1,5 @@
 import { mark, pauseMs } from "./trial";
-import { printRegion, writingDetail } from "./quality";
+import { hasWrittenPage, pageEdges, printRegion, writingDetail } from "./quality";
 export interface PickedImage {
   fileName: string;
   tooLarge?: boolean;
@@ -24,6 +24,38 @@ function getSharedAudio(): HTMLAudioElement {
 
 let objectUrl: string | undefined;
 let playing: AbortController | undefined;
+
+// Do not hand prescription text to a remote OS voice or a different language.
+export function localVoice(voices: SpeechSynthesisVoice[],locale:string) {
+  return voices.find(v=>v.localService && v.lang.toLowerCase().split(/[-_]/)[0]===locale);
+}
+
+export async function speakOnDevice(text:string,locale:string,rate:number,signal:AbortSignal,onStart:()=>void) {
+  signal.throwIfAborted();
+  const synth=window.speechSynthesis;
+  const voice=synth && localVoice(synth.getVoices(),locale);
+  if (!voice || document.hidden) throw new Error("No local voice");
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.voice=voice;
+  utterance.lang=voice.lang;
+  utterance.rate=rate;
+  await new Promise<void>((resolve,reject)=>{
+    const cancel=()=>{ finish(); reject(new Error("Speech interrupted")); synth.cancel(); };
+    signal.addEventListener("abort",cancel,{once:true});
+    const timer=window.setTimeout(cancel,6000);
+    utterance.onstart=()=>{
+      window.clearTimeout(timer);
+      if (!signal.aborted) onStart();
+    };
+    const finish=()=>{
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort",cancel);
+    };
+    utterance.onend=()=>{finish();resolve();};
+    utterance.onerror=()=>{finish();reject(new Error("Local speech unavailable"));};
+    try { synth.speak(utterance); } catch (error) { finish(); reject(error); }
+  });
+}
 
 function waitFor(target: EventTarget, event: string, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
@@ -141,8 +173,9 @@ export const mediaPlayer = {
 
 function computeCanvasSharpness(canvas: HTMLCanvasElement, checkLabel = false): number {
   const probe = document.createElement("canvas");
-  probe.width = 160;
-  probe.height = 120;
+  const scale = 540 / Math.max(1,canvas.width,canvas.height);
+  probe.width = checkLabel ? 160 : Math.max(1,Math.round(canvas.width*scale));
+  probe.height = checkLabel ? 120 : Math.max(1,Math.round(canvas.height*scale));
   const ctx = probe.getContext("2d", { willReadFrequently: true });
   if (!ctx) return 999;
   ctx.drawImage(canvas, 0, 0, probe.width, probe.height);
@@ -169,6 +202,7 @@ function computeCanvasSharpness(canvas: HTMLCanvasElement, checkLabel = false): 
   const score = count > 0 ? lapSum / count : 0;
   // A small sharp label can occupy only a fraction of the guide.
   if (checkLabel && score < 5.5 && printRegion(new Uint8Array(luma), probe.width).printed) return 5.5;
+  if (!checkLabel && score < 5.5 && hasWrittenPage(data,probe.width)) return 5.5;
   return score;
 }
 
@@ -191,7 +225,7 @@ export async function prepareUpload(dataUrl: string, isPack: boolean): Promise<s
     canvas.height = Math.max(1, Math.round(img.height * scale));
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   };
-  draw(640);
+  draw(isPack ? 640 : 1440);
   if (computeCanvasSharpness(canvas, isPack) < 5.5) return null;
   // Keep small originals. Bound large phone uploads without decoding them twice.
   if (!isPack || (longest <= 1600 && dataUrl.length < 3_800_000)) return dataUrl;
@@ -254,6 +288,26 @@ function autoCropDocumentCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
     lumaSum += yVal;
   }
   const meanLuma = lumaSum / (sampleW * sampleH);
+  const edges=pageEdges(luma,sampleW);
+  if(edges) {
+    // Correct mild horizontal perspective one scanline at a time, keeping
+    // margins beyond the detected edges and the full vertical field.
+    const {first,last}=edges;
+    const rectified=document.createElement("canvas");
+    const dx=source.width/sampleW;
+    rectified.width=Math.ceil(dx*(Math.max(first.right-first.left,last.right-last.left)+9));
+    rectified.height=source.height;
+    const out=rectified.getContext("2d");
+    if(out) {
+      for(let y=0;y<source.height;y++) {
+        const t=Math.max(0,Math.min(1,(y*sampleH/source.height-first.y)/(last.y-first.y)));
+        const left=first.left+(last.left-first.left)*t-4;
+        const right=first.right+(last.right-first.right)*t+5;
+        out.drawImage(source,left*dx,y,(right-left)*dx,1,0,y,rectified.width,1);
+      }
+      return enhanceDocumentCanvas(rectified);
+    }
+  }
   const brightThreshold = Math.max(115, meanLuma * 0.92);
 
   const colHits = new Int32Array(sampleW);
@@ -309,6 +363,22 @@ function autoCropDocumentCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
   return enhanceDocumentCanvas(cropped);
 }
 
+// Keep pen strokes at full capture resolution where possible. The wire
+// limit includes the base64 expansion and data URL prefix.
+export function encodePage(canvas:HTMLCanvasElement):string {
+  const page = canvas;
+  for (const quality of [0.92,0.84,0.74]) {
+    const url = page.toDataURL("image/jpeg",quality);
+    if (url.length < 3_950_000) return url;
+  }
+  const smaller = document.createElement("canvas");
+  const scale = Math.min(1,1440 / Math.max(page.width,page.height));
+  smaller.width = Math.max(1,Math.round(page.width*scale));
+  smaller.height = Math.max(1,Math.round(page.height*scale));
+  smaller.getContext("2d")!.drawImage(page,0,0,smaller.width,smaller.height);
+  return smaller.toDataURL("image/jpeg",0.8);
+}
+
 export async function autoCropDocumentDataUrl(dataUrl: string): Promise<string> {
   if (dataUrl.startsWith("data:application/pdf")) {
     return dataUrl;
@@ -317,16 +387,17 @@ export async function autoCropDocumentDataUrl(dataUrl: string): Promise<string> 
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth || img.width;
-      canvas.height = img.naturalHeight || img.height;
+      const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const scale = Math.min(1,2560/Math.max(w,h));
+      canvas.width = Math.max(1,Math.round(w*scale));
+      canvas.height = Math.max(1,Math.round(h*scale));
       const ctx = canvas.getContext("2d");
       if (!ctx) return resolve(dataUrl);
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0,canvas.width,canvas.height);
       const cropped = autoCropDocumentCanvas(canvas);
       mark("rx-upload", {width:canvas.width, height:canvas.height,
         cropWidth:cropped.width, cropHeight:cropped.height});
-      if (cropped === canvas) return resolve(dataUrl);
-      resolve(cropped.toDataURL("image/jpeg", 0.85));
+      resolve(encodePage(cropped));
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
@@ -443,7 +514,7 @@ export const cameraController = {
       width: canvas.width, height: canvas.height, cropWidth: finalCanvas.width,
       cropHeight: finalCanvas.height, sharpness: Math.round(sharpness * 10) / 10
     });
-    const dataUrl = finalCanvas.toDataURL("image/jpeg", maxDim > 1080 ? 0.85 : 0.82);
+    const dataUrl = autoCropDoc ? encodePage(finalCanvas) : finalCanvas.toDataURL("image/jpeg", maxDim > 1080 ? 0.85 : 0.82);
     return {
       fileName: `pack-capture-${Date.now()}.jpg`,
       previewUrl: dataUrl,
@@ -619,25 +690,26 @@ export const voiceRecorder = {
         vadCtx = ctx;
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
-        analyser.fftSize = 512;
+        // Cover more of each 150ms interval so short words aren't skipped.
+        analyser.fftSize = 4096;
         source.connect(analyser);
-        const buf = new Uint8Array(analyser.fftSize);
+        const buf = new Float32Array(analyser.fftSize);
         let heardSpeech = false;
         let silenceMs = 0;
         let speechFrames = 0;
 
         vadTimer = window.setInterval(() => {
           if (generation !== recordingGeneration || ctx.state !== "running") return;
-          analyser.getByteTimeDomainData(buf);
+          analyser.getFloatTimeDomainData(buf);
           speechDetected ??= false;
           let sumSq = 0;
           for (let i = 0; i < buf.length; i++) {
-            const norm = (buf[i]! - 128) / 128;
+            const norm = buf[i]!;
             sumSq += norm * norm;
           }
           const rms = Math.sqrt(sumSq / buf.length);
           onLevel?.(Math.min(1, rms * 9));
-          if (rms > 0.015) {
+          if (rms > 0.009) {
             // A single tap or click should not end the recording.
             speechFrames++;
             if (speechFrames >= 2) heardSpeech = true;

@@ -1,6 +1,18 @@
 import { expect, it } from "vitest";
 import { readGtin } from "@ohomed/contracts";
-import { hasGlare, hasWrittenPage, printRegion, writingDetail } from "./quality";
+import { hasGlare, hasWrittenPage, pageEdges, printRegion, writingDetail } from "./quality";
+
+it("only straightens a page with two consistent, fully visible edges",()=>{
+  const frame=new Float32Array(160*160).fill(65);
+  for(let y=12;y<148;y++) {
+    const inset=Math.round((y-12)/16);
+    frame.fill(220,y*160+20+inset,y*160+140-inset);
+  }
+  expect(pageEdges(frame,160)?.first.left).toBe(20);
+  frame.fill(220,80*160,80*160+30);
+  expect(pageEdges(frame,160)).toBeUndefined();
+  expect(pageEdges(frame.fill(255),160)).toBeUndefined();
+});
 
 it("prefers sharp writing over a sharp letterhead or a hand at the edge", () => {
   const page = new Uint8Array(120*144).fill(205);

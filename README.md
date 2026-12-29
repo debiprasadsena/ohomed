@@ -23,7 +23,7 @@ OhoMed checks what the packaging actually shows. It can ask for another view, ex
 
 1. **Clear strip (FictiRelief 500)** — Tap **Ingredients** to see what the pack contains. Switch to another language and explore the same result.
 2. **Look-alike conflict (500 vs 850)** — See what happens when the pack strength disagrees with the prescription. OhoMed flags the mismatch and recommends a pharmacist or doctor check both.
-3. **Handwritten prescription** — Tap **Medicines** or **View full result**. You can read the selected lines privately before choosing to hear them.
+3. **Handwritten prescription** — Tap **Medicines** to hear that section aloud. Choose **View full result** to read silently.
 
 | Start a scan · English | Ask about a medicine · Hindi | Review a prescription · Hindi |
 | :---: | :---: | :---: |
@@ -35,7 +35,7 @@ OhoMed checks what the packaging actually shows. It can ask for another view, ex
 
 **A voice question.** After a match, ask “यह दवा किस काम आती है?” (“What is this medicine used for?”). You can interrupt playback to ask a follow-up, replay a previous answer, or use the on-screen topics without speaking. A spoken guess cannot change the pack match.
 
-**A prescription.** Take a photo or upload a PDF. OhoMed groups readable lines into medicines, lab tests and instructions. Check the original for exact wording, dates and anything unclear. Tapping a topic lets you read privately. Asking by voice can start a spoken reply.
+**A prescription.** Take a photo or upload a PDF. OhoMed groups readable lines into medicines, lab tests and instructions. Check the original for exact wording, dates and anything unclear. Tapping a topic reads that section aloud. Choose **View full result** for silent reading.
 
 Supported languages include Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu.
 

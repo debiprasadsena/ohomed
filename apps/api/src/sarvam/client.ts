@@ -1,4 +1,5 @@
 import { documentLines } from "./document.js";
+import { hasUnreadableText, prescriptionSections } from "@ohomed/domain";
 import { VoiceTopicSchema, type VoiceTopic, type LocaleCode, type VoiceAnswerResponse } from "@ohomed/contracts";
 import { drugLine, schedule, recoverBrand, hasPrescriptionEvidence, possiblePrescription, splitEvidence, type ExtractedPackFields } from "@ohomed/domain";
 
@@ -87,6 +88,7 @@ export type RxTrace = (stage: "ocr-start" | "ocr-timeout" | "ocr-failed" | "ocr-
 
 async function parseWithDocumentAi(params: {
   trace?: RxTrace;
+  onBlankPage:()=>void;
   base64: string;
   mimeType: string;
   locale: LocaleCode;
@@ -167,7 +169,7 @@ async function parseWithDocumentAi(params: {
     );
     if (!resultsRes.ok) return null;
     const resultsJson = (await resultsRes.json()) as unknown;
-    return documentLines(resultsJson);
+    return documentLines(resultsJson,params.onBlankPage);
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") params.trace?.("ocr-timeout");
     return null;
@@ -213,12 +215,27 @@ export const sarvamClient = {
       provider: "sarvam_doc_ai" as const, lines: [],
       extracted: { evidenceLineIds: [], notMedicine: !unclearSubject, unclearSubject, isPrescription: false },
     });
-    if (params.scanMode === "prescription") {
-      // OCR may see no text on foil. Only use the visual check to suggest a
-      // scanner, never to supply a missing prescription or identify a product.
-      const trace = params.trace;
-      const checkSubject = async (unclear: boolean) => {
-        if (params.mimeType === "application/pdf") return reject(unclear);
+    // A completed OCR job can return just the letterhead. Only retry a
+    // visually confirmed, intact photo, never a failed page or an uncertain
+    // order. Don't concatenate readings or reconstruct missing instructions.
+    const retryPhoto = async (unclear:boolean, text:string) => {
+      const hint = await checkSubject(unclear);
+      if (!("readingIssue" in hint) || hint.readingIssue !== "text" ||
+          hasUnreadableText(text) || schedule.test(text) ||
+          /\b(?:stop|hold|avoid|unless|except|if|not|never|discontinue|withhold)\b/i.test(text)) return hint;
+      params.trace?.("fallback-start");
+      try {
+        const second = await readImage();
+        const summary = second.extracted?.prescriptionSummary;
+        if (!summary || !second.extracted?.isPrescription || !prescriptionSections(summary).length) return hint;
+        return second;
+      } catch {
+        return hint;
+      }
+    };
+    const trace = params.trace;
+    async function checkSubject(unclear:boolean) {
+        if (!apiKey || params.mimeType === "application/pdf") return reject(unclear);
         trace?.("pack-check");
         try {
           const response = await fetchWithTimeout(SARVAM_BASE_URL + "/v2/chat/completions", {
@@ -245,10 +262,13 @@ export const sarvamClient = {
           }
         } catch { /* Keep the original rejection when the optional check fails. */ }
         return reject(unclear);
-      };
+    }
+    if (params.scanMode === "prescription") {
       trace?.("ocr-start");
+      let blankPage = false;
       const docLines = await parseWithDocumentAi({
         trace,
+        onBlankPage:()=>{blankPage=true;},
         base64: params.imageBase64,
         mimeType: params.mimeType,
         locale: params.locale,
@@ -276,8 +296,10 @@ export const sarvamClient = {
         if (!hasPrescriptionEvidence(rxSummary)) {
           trace?.("insufficient");
           if (pages.length > 1 || schedule.test(rxSummary)) return reject(possiblePrescription(rxSummary));
-          return checkSubject(possiblePrescription(rxSummary));
+          return retryPhoto(possiblePrescription(rxSummary),rxSummary);
         }
+        if (pages.length === 1 && !prescriptionSections(rxSummary).length)
+          return retryPhoto(true,rxSummary);
         // Rx is also printed on strips. Check an isolated Rx label visually.
         if (pages.length === 1 && /^\s*(?:rx\b|℞)/i.test(rxSummary) && drugLine.test(rxSummary) &&
             !schedule.test(rxSummary) && !/\b(?:patient|doctor|clinic|hospital|mbbs|opd)\b/i.test(rxSummary)) {
@@ -295,10 +317,13 @@ export const sarvamClient = {
         };
       }
       if (!docLines && params.mimeType === "application/pdf") throw new Error("Document service unavailable");
-      if (docLines) return checkSubject(true);
+      if (docLines) return blankPage ? retryPhoto(true,"") : checkSubject(true);
       trace?.("fallback-start");
     }
 
+    return readImage();
+    async function readImage(): ReturnType<typeof sarvamClient.parseDocument> {
+    if (!apiKey) throw new Error("Image reading unavailable");
     const imageDataUri = `data:${params.mimeType};base64,${params.imageBase64}`;
     const res = await fetchWithTimeout(
       `${SARVAM_BASE_URL}/v2/chat/completions`,
@@ -311,7 +336,7 @@ export const sarvamClient = {
         body: JSON.stringify({
           model: "gemma4",
           temperature: 0,
-          max_tokens: 600,
+          max_tokens: params.scanMode === "prescription" ? 1600 : 600,
           messages: [
             {
               role: "user",
@@ -334,7 +359,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
           ],
         }),
       },
-      20_000
+      params.scanMode === "prescription" ? 12_000 : 20_000
     );
 
     if (!res.ok) {
@@ -465,6 +490,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     }));
 
     return { lines, extracted, provider: "sarvam_doc_ai" };
+    }
   },
 
   async extractPackFields(params: {
@@ -672,13 +698,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     });
 
     if (!res.ok) {
-      console.error("[OhoMed STT error]", res.status, mime);
-      return {
-        transcript: "",
-        confidence: 0,
-        provider: "sarvam_saaras",
-        needsConfirmation: true,
-      };
+      throw new Error("Speech recognition unavailable");
     }
 
     const data = (await res.json()) as { transcript?: string; confidence?: number };
@@ -698,7 +718,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     const key = getApiKey();
     if (!key) throw new Error("Speech unavailable");
     const response = await fetch(`${SARVAM_BASE_URL}/text-to-speech/stream`, {
-      method: "POST", signal: AbortSignal.timeout(25000),
+      method: "POST", signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json", "api-subscription-key": key },
       body: JSON.stringify({
         text: params.text, language_code: LOCALE_TO_SARVAM[params.locale],
@@ -715,6 +735,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     text: string;
     locale: LocaleCode;
     speed: "normal" | "slower";
+    private?: boolean;
   }): Promise<{ audioBase64?: string; provider: "sarvam_bulbul" | "browser_fallback" }> {
     const apiKey = getApiKey();
     if (!apiKey) {
@@ -722,7 +743,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     }
 
     const cacheKey = `${voiceIdentity(params.locale, params.speed)}::${params.text}`;
-    const cachedAudio = ttsCache.get(cacheKey);
+    const cachedAudio = !params.private && ttsCache.get(cacheKey);
     if (cachedAudio) {
       return { audioBase64: cachedAudio, provider: "sarvam_bulbul" };
     }
@@ -751,7 +772,7 @@ Use the complete brand including suffix and brand number exactly as printed, or 
     const data = (await res.json()) as { audios?: string[] };
     const audioBase64 = data.audios?.[0];
     if (audioBase64) {
-      setBoundedCache(ttsCache, cacheKey, audioBase64, 60);
+      if (!params.private) setBoundedCache(ttsCache, cacheKey, audioBase64, 60);
       return { audioBase64, provider: "sarvam_bulbul" };
     }
     return { provider: "browser_fallback" };

@@ -170,6 +170,7 @@ export const VoiceAnswerResponseSchema = z.object({
   topic: VoiceTopicSchema.optional(),
   guide: FeverGuideSchema.optional(),
   showDocument: z.boolean().optional(),
+  showTopics: z.boolean().optional(),
   answer: z.string().optional(),
   turnId: z.string().optional(),
   provider: z.enum(["sarvam_saaras", "mock"]),
@@ -216,6 +217,7 @@ export const PlaybackRequestSchema = z.object({
   stream: z.boolean().optional(),
   revision: z.number().int().optional(),
   confirmedPrivatePlayback: z.boolean().optional(),
+  documentTopic: PrescriptionSectionSchema.shape.kind.optional(),
   turnId: z.string().min(8).max(100).optional(),
 });
 export type PlaybackRequest = z.infer<typeof PlaybackRequestSchema>;
@@ -242,6 +244,7 @@ export const ErrorResponseSchema = z.object({
     "STALE_REVISION",
     "CONSENT_REQUIRED",
     "PLAYBACK_BLOCKED",
+    "VOICE_UNAVAILABLE",
     "RATE_LIMITED",
   ]),
   message: z.string(),

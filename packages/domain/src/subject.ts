@@ -35,8 +35,20 @@ export function possiblePrescription(text: string) {
   return header.test(text) || drugLine.test(text) || schedule.test(text) || order.test(text);
 }
 
+// Clinical history can look like an order ("3/day", "9.46 G.T").
+// Keep it out of both the evidence gate and the lines offered for playback.
+export function isObservation(line:string) {
+  // Circled list markers are Unicode numbers, not strengths. OCR can join
+  // the preceding investigation and the next medicine on a single row.
+  if (/\b(?:u(?:ric)?\s*acid|alt|ast|hba1c|tsh|creatinine)\s*[:|–-]?\s*\p{No}/iu.test(line)) return true;
+  return /^(?:general examination|clinical findings|past (?:medical )?history|social history|smok(?:er|ing)|non[- ]?smoker|tobacco|alcohol|allergies\s*[:|]|vitals?\b|diagnosis\b|(?:lab(?:oratory)? )?results?\b)/i.test(line.trim()) ||
+    /\b(?:alt|ast|sgot|sgpt|ggt|u(?:ric)?\s*acid|glucose|creatinine|hba1c|tsh|ha?emoglobin|hb|wbc|platelets?)\s*[:=|–-]?\s*\d/i.test(line) ||
+    /\b\d+(?:\.\d+)?\s*g\.\s*[a-z]\b/i.test(line);
+}
+
 export function hasPrescriptionEvidence(text: string): boolean {
   if (!text.trim() || caption.test(text)) return false;
+  text = text.split("\n").filter(line => !isObservation(line)).join("\n");
   // A header, schedule or medicine on its own is insufficient.
   if (drugLine.test(text) && (header.test(text) || schedule.test(text))) return true;
   // A lab report or contact header alone is not an order.

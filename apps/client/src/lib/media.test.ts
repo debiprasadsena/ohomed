@@ -1,9 +1,21 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mediaPlayer, voiceRecorder } from "./media";
+import { encodePage, localVoice, mediaPlayer, voiceRecorder } from "./media";
 import { pauseMs } from "./trial";
 
 let source: TestSource | undefined;
 const received: number[] = [];
+
+it("only falls back to installed voices in the requested language",()=>{
+  const voices=[{localService:false,lang:"or-IN"},{localService:true,lang:"en-IN"},{localService:true,lang:"hi_IN"}] as SpeechSynthesisVoice[];
+  expect(localVoice(voices,"or")).toBeUndefined();
+  expect(localVoice(voices,"hi")).toBe(voices[2]);
+});
+
+it("tries a smaller JPEG before sending an oversized prescription",()=>{
+  const toDataURL = vi.fn().mockReturnValueOnce("a".repeat(4_000_001)).mockReturnValueOnce("data:image/jpeg;base64,AA==");
+  expect(encodePage({toDataURL} as unknown as HTMLCanvasElement)).toBe("data:image/jpeg;base64,AA==");
+  expect(toDataURL).toHaveBeenCalledTimes(2);
+});
 
 class TestSource extends EventTarget {
   static isTypeSupported(type: string) { return type === "audio/mpeg"; }
@@ -63,7 +75,9 @@ async function recording() {
   vi.stubGlobal("AudioContext",class {
     state = "running";
     createMediaStreamSource() {return {connect() {}};}
-    createAnalyser() {return {getByteTimeDomainData(buf:Uint8Array) {buf.fill(128+level);}};}
+    createAnalyser() {return {getFloatTimeDomainData(buf:Float32Array) {
+      for (let i=0;i<buf.length;i++) buf[i]=(i%2 ? level : -level)/128;
+    }};}
     async close() {}
   });
   const send = vi.fn();
@@ -79,6 +93,14 @@ it("discards silence and a single click at the recording limit",async()=>{
   expect(r.silent).toHaveBeenCalledOnce();
   expect(r.send).not.toHaveBeenCalled();
   expect(r.stop).toHaveBeenCalledOnce();
+});
+
+it("recognizes quiet sustained speech before the recording limit",async()=>{
+  const r=await recording();
+  r.sample(1.5,600);
+  r.sample(0,pauseMs);
+  expect(r.send).toHaveBeenCalledOnce();
+  expect(r.silent).not.toHaveBeenCalled();
 });
 
 it("allows a mid-question pause and auto-sends only once",async()=>{

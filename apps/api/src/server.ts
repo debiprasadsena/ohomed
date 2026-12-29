@@ -8,7 +8,7 @@ try {
   // .env is optional in CI/production where env vars are injected directly
 }
 import {
-  readGtin, missingSubject, prescriptionHeading, UI_TRANSLATIONS,
+  readGtin, missingSubject, prescriptionHeading, prescriptionNarration, prescriptionRetry, UI_TRANSLATIONS,
   AttachPrescriptionRequestSchema,
   CreateScanRequestSchema,
   LocaleCodeSchema,
@@ -399,11 +399,15 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       const documentQuestion = parsed.data.questionId === "ask-document";
       const followUp = parsed.data.questionId === "ask-product";
       const current = evaluateScan(session);
-      if (documentQuestion && (!current.documentText || (!parsed.data.choice && !getSarvamStatus().liveEnabled))) {
+      if (documentQuestion && !current.documentText) {
         sendError(res,400,"INVALID_INPUT","Scan a prescription first.");
         return;
       }
-      if (followUp && (!current.product || current.documentText || (!parsed.data.choice && ((!session.packViews && session.sampleId!=="sample_clear_otc") || !getSarvamStatus().liveEnabled)))) {
+      if ((documentQuestion || followUp) && !parsed.data.choice && !getSarvamStatus().liveEnabled) {
+        sendError(res,503,"VOICE_UNAVAILABLE","Voice recognition is unavailable.");
+        return;
+      }
+      if (followUp && (!current.product || current.documentText || (!parsed.data.choice && !session.packViews && session.sampleId!=="sample_clear_otc"))) {
         sendError(res, 400, "INVALID_INPUT", "Scan a labelled product first.");
         return;
       }
@@ -420,14 +424,18 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         ] : undefined,
         audioBase64: parsed.data.audioBase64!,
         locale: parsed.data.locale,
-      });
+        }).catch(()=>undefined);
+      if (!transcription) {
+        sendError(res,503,"VOICE_UNAVAILABLE","Voice recognition is unavailable.");
+        return;
+      }
       if (followUp || documentQuestion) {
         const previous = previousTurnId && getVoiceTurn(previousTurnId);
         const prior = previous && previous.scanId === session.scanId && previous.revision === session.revision &&
           previous.locale === locale && previous.private === documentQuestion ? previous : undefined;
         const words = transcription.transcript.trim().toLowerCase().replace(/[?.!]+$/, "");
         if (!choice && !transcription.needsConfirmation && prior && /^(?:repeat(?: that)?|again|say that again|what did you say)$/.test(words)) {
-          sendJson(res,200,{...transcription,topic:"clarify",answer:prior.text,guide:prior.guide,turnId:previousTurnId});
+          sendJson(res,200,{...transcription,topic:"clarify",answer:prior.text,guide:prior.guide,showTopics:prior.showTopics,turnId:previousTurnId});
           return;
         }
         const generalFever = !choice && locale === "en" && !transcription.needsConfirmation &&
@@ -471,13 +479,14 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
                 items = names.filter(name=>/^[A-Z][A-Z0-9]{1,9}$/.test(name));
             }
             const timing = locale === "en" && !choice && words.includes("after");
-            answer = lines.length ? heading + "\n" + (timing && items?.length ? items : lines).join("\n") +
+            answer = lines.length ? prescriptionNarration(locale,kind,timing && items?.length ? items : lines) +
               (timing ? "\nI can’t confirm when these tests are due." : "") :
               heading + " · " + UI_TRANSLATIONS[locale].cannotConfirm;
           }
           if (answer) {
-            const turnId=createVoiceTurn({scanId:session.scanId,revision:session.revision,locale,text:answer,private:true,items});
-            sendJson(res,200,{...transcription,topic:"clarify",answer,turnId});
+            const showTopics = !ordinal && !lines.length;
+            const turnId=createVoiceTurn({scanId:session.scanId,revision:session.revision,locale,text:answer,private:true,items,showTopics});
+            sendJson(res,200,{...transcription,topic:"clarify",answer,turnId,showTopics});
             return;
           }
         }
@@ -491,6 +500,12 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
           return;
         }
         const topic = intent === "read" || intent === "medicine" || intent === "test" || intent === "care" ? "clarify" : intent;
+        if (documentQuestion && topic==="clarify") {
+          const answer = prescriptionRetry[locale];
+          const turnId = createVoiceTurn({scanId:session.scanId,revision:session.revision,locale,text:answer,private:true,showTopics:true});
+          sendJson(res,200,{...transcription,topic,answer,turnId,showTopics:true});
+          return;
+        }
         const request: PlaybackRequest = { scanId:session.scanId, speed:"normal", section:topic,
           locale:parsed.data.locale };
         const playback = evaluatePlayback(current, request);
@@ -619,6 +634,20 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
         return;
       }
       const current = evaluateScan(session);
+      if (parsed.data.documentTopic) {
+        const {documentTopic,locale,confirmedPrivatePlayback,section,turnId,revision} = parsed.data;
+        const lines = current.documentSections?.find(item=>item.kind===documentTopic)?.lines;
+        if (!confirmedPrivatePlayback || section!=="clarify" || turnId || revision!==session.revision || !lines?.length) {
+          sendError(res,403,"PLAYBACK_BLOCKED","Choose a section of the current prescription.");
+          return;
+        }
+        const textToSpeak=prescriptionNarration(locale,documentTopic,lines);
+        const clip=turnSpeech(textToSpeak,parsed.data);
+        if (parsed.data.stream) { await clip.send(res); return; }
+        while (!clip.done) await clip.changed;
+        sendJson(res,200,{allowed:!clip.failed,locale,textToSpeak,revision});
+        return;
+      }
       if (parsed.data.turnId) {
         const turn = getVoiceTurn(parsed.data.turnId);
         if (!turn || turn.scanId !== session.scanId || turn.revision !== session.revision || turn.locale !== parsed.data.locale) {

@@ -1,5 +1,5 @@
 import type { PrescriptionSection } from "@ohomed/contracts";
-import { careLine, drugLine, schedule, testLine } from "./subject";
+import { careLine, drugLine, isObservation, schedule, testLine } from "./subject";
 
 type Kind = PrescriptionSection["kind"];
 const metadata = /\b(?:patient(?:'s)?(?: name)?|name|age|gender|sex|dob|uhid|mrn|opd|ipd|registration|reg\.?\s*(?:no|number)|address|mobile|contact|phone|tel|email|signature|signed by|consultation|fees?|invoice|receipt|total|clinic|hospital|mbbs|pharmacy|diagnostic centre|laboratory address|printed on)\b|(?:^|\s)dr[. ]|@|https?:|www\.|(?:\d[ -]?){10}|मरीज|रोगी|नाम\s*:|डॉक्टर|ରୋଗୀ|ନାମ\s*:|ଡାକ୍ତର|രോഗി|ರೋಗಿ|రోగి|நோயாளி|রোগী|દર્દી|ਮਰੀਜ਼/iu;
@@ -22,6 +22,9 @@ export function hasUnreadableText(text:string) {
 }
 
 export function prescriptionSections(text: string): PrescriptionSection[] {
+  // An empty administrative field isn't a missing part of an order. Keep
+  // the original partial flag, and never remove free-form clinical notes.
+  text = text.replace(/^[ \t]*(?:patient name|uhid|registration no|age|phone|address|notes)[ \t]*:[ \t]*\?[ \t]*\r?$/gim,"\n");
   if (hasUnreadableText(text)) {
     // Quarantine medication and dosing text if a qualifier could be missing.
     // Only an independently labelled test block may survive a damaged order.
@@ -43,9 +46,10 @@ export function prescriptionSections(text: string): PrescriptionSection[] {
   const lines = text.split(/\r?\n/);
   for (const [index,raw] of lines.entries()) {
     let line = raw.trim().replace(/\s*\|\s*$/, "").replace(/^(?:rx\b|℞)\s*[:.-]?\s*/i, "");
+    if (isObservation(line) && condition.test(line)) return [];
     const administrative = metadata.test(line) && !(review.test(line) &&
       !/(?:\d[ -]?){10}|@|\b(?:dr|name|phone|patient|address|email)\b/i.test(line));
-    if (!line || administrative || nonOrder.test(line) || /\b(?:mg|g|mcg)\s*\/\s*(?:dl|l)\b/i.test(line) || /^prescription\s*:?$/i.test(line)) {
+    if (!line || administrative || isObservation(cleanTestLine(line)) || nonOrder.test(line) || /\b(?:mg|g|mcg)\s*\/\s*(?:dl|l)\b/i.test(line) || /^prescription\s*:?$/i.test(line)) {
       if (pending.length) return [];
       context = current = undefined;
       continue;
@@ -73,9 +77,8 @@ export function prescriptionSections(text: string): PrescriptionSection[] {
     // A section heading may introduce its first line, but once a section has
     // started, do not absorb arbitrary OCR text into it. Unclassified lines
     // are intentionally omitted from the user-facing prescription summary.
-    else if (context && !current && /\p{L}/u.test(line)) kind = context;
+    else if (context && context !== "medicine" && !current && /\p{L}/u.test(line)) kind = context;
     else if (context === "test" && /^(?:\d+[.)]\s*)?[A-Z0-9]{2,8}(?:[ ,+/]+[A-Z0-9]{2,8})*$/.test(line)) kind = "test";
-    else if (schedule.test(line) && /\p{L}{3}/u.test(line)) kind = "medicine";
     if (!kind) {
       if (pending.length) return [];
       continue;
