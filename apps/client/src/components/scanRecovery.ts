@@ -1,3 +1,4 @@
+import type { SwitchPhoto } from "./scanSwitch";
 import type { LocaleCode } from "@ohomed/contracts";
 
 function copy(handwriting:string, text:string, partial:string, light:string, alternative:string, limit:string) {
@@ -22,6 +23,7 @@ export type Recovery = {
   title:string;
   advice?:string;
   pharmacist?:boolean;
+  photo?:SwitchPhoto;
   switchTo?:"pack"|"prescription";
   speak:boolean;
   resetPack?:boolean;

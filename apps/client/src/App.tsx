@@ -1,3 +1,4 @@
+import { scanSwitch, switchPhoto, type SwitchPhoto } from "./components/scanSwitch";
 import { languageText } from "./components/LanguagePreview";
 import { Home } from "./components/Home";
 import { recovery, retryStep, type Recovery } from "./components/scanRecovery";
@@ -221,6 +222,7 @@ export function App() {
   const lastBlur = useRef(0);
   const rejectedFrame = useRef<Uint8Array | null>(null);
   const words = recovery[locale];
+  const steadyHint = cameraTarget==="prescription" ? scanSwitch[locale].steady : guidance[locale].steady;
   const frozen = busy || !!issue;
 
   function clearRejection() {
@@ -233,8 +235,7 @@ export function App() {
     setUploadStill(false);
   }
 
-  function recover(target:ScanTarget, reason:NonNullable<ScanStateResponse["uncertainty"]>, automaticFrame?:Uint8Array) {
-    const step = retryStep(++failures.current);
+  function recover(target:ScanTarget, reason:NonNullable<ScanStateResponse["uncertainty"]>, automaticFrame?:Uint8Array, photo?:SwitchPhoto) {
     const reading = reason.readingIssue;
     const unreadable = reading==="text" || reading==="handwriting";
     const finalPack = target==="pack" && !["wrong_subject","unclear_subject"].includes(reason.reasonCode);
@@ -242,6 +243,12 @@ export function App() {
     setPackReady(false);
     setCaptureHint(null);
     setNoDetail(false);
+    if (reason.detectedSubject && reason.detectedSubject!==target) {
+      setIssue({title:reason.explanation, switchTo:reason.detectedSubject, photo, speak:true,
+        advice:photo ? scanSwitch[locale][reason.detectedSubject].advice : reason.nextUsefulAction});
+      return;
+    }
+    const step = retryStep(++failures.current);
     if (automaticFrame && step==="guide" && target==="prescription" && reading && !reason.detectedSubject) {
       rejectedFrame.current=automaticFrame;
       setCaptureHint(unreadable ? words[reading] : UI_TRANSLATIONS[locale].alignRxHint!);
@@ -260,7 +267,6 @@ export function App() {
         reading==="framing" ? undefined : reason.heading ? [reason.explanation,reason.nextUsefulAction].join(" ") : reason.nextUsefulAction,
       pharmacist:stop || unreadable || reason.offerPharmacistHelp,
       offerUpload:!reason.detectedSubject && (target==="prescription" || (step==="alternative" && !finalPack && !unreadable)),
-      switchTo:reason.detectedSubject,
       resetPack:finalPack,
       speak:step==="guide" || stop || finalPack || !!reason.detectedSubject,
     });
@@ -279,7 +285,7 @@ export function App() {
   const targeted = followUp?.question?.id === "pack-name" || followUp?.question?.id === "pack-composition";
   const cameraPrompt = captureHint===words.light ? "light" : showMissing ? "unclear"
     : captureHint === guidance[locale].glare ? "glare"
-    : captureHint === guidance[locale].steady ? "steady"
+    : captureHint === steadyHint ? "steady"
     : captureHint === guidance[locale].closer ? "closer"
     : followUp?.question?.id === "pack-flip" ? "flip"
     : followUp ? "closer" : cameraTarget==="prescription" ? "alignRxHint" : "alignPackHint";
@@ -290,6 +296,10 @@ export function App() {
     id: isFollowUp ? `view-${followUp.question?.id}` : cameraPrompt,
     kind: isIntro ? "intro" : isFollowUp ? "followUp" : "correction",
     play: () => cameraPrompt==="light" ? mediaPlayer.play(signal=>apiClient.prompt(words.light,locale,signal))
+      : cameraPrompt==="steady" && cameraTarget==="prescription" ? mediaPlayer.play(async signal=>{
+          try { return await apiClient.prompt(steadyHint,locale,signal); }
+          catch { signal.throwIfAborted(); return fetch(`/prompts/${locale}-alignRxHint.mp3`,{signal}); }
+        })
       : showMissing ? mediaPlayer.play(`/prompts/${locale}-${cameraTarget==="pack"?"alignPackHint":"alignRxHint"}.mp3`)
       : isFollowUp && targeted ? mediaPlayer.play(signal => apiClient.streamPlayback({
           scanId: followUp.scanId, revision: followUp.revision, locale, speed: "normal", section: "help",
@@ -612,10 +622,10 @@ export function App() {
       // of replacing it with a longer spoken rejection after a few frames.
       setNoDetail(!followUp && (portrait || documentMode) && emptyCount >= (portrait ? 5 : 12));
       if (cameraTarget === "pack" && clearFrames >= 3 && warmup >= 8) {
-        if (!isSteady) setCaptureHint(guidance[locale].steady);
+        if (!isSteady) setCaptureHint(steadyHint);
         else if (!hasDetail) setCaptureHint(followUp ? null : guidance[locale].closer);
       }
-      if (documentMode && hasDetail && !isSteady) setCaptureHint(guidance[locale].steady);
+      if (documentMode && hasDetail && !isSteady) setCaptureHint(steadyHint);
       if (documentMode && trial) {
         if ((!hasDetail || !isSteady) && (steadyCount || warmup % 5 === 2)) {
           mark(hasDetail ? "rx-motion" : "rx-no-page");
@@ -664,6 +674,7 @@ export function App() {
   const startScan = async (params: {
     source: "camera" | "upload" | "sample";
     automaticFrame?: Uint8Array;
+    switched?: boolean;
     scanMode?: "pack" | "prescription";
     sampleId?: string;
     imageUri?: string;
@@ -698,7 +709,7 @@ export function App() {
       let scan = await apiClient.createScan({
         gtin,
         source: params.source,
-        previous: scanMode === "pack" && followUp
+        previous: !params.switched && scanMode === "pack" && followUp
           ? {scanId: followUp.scanId, revision: followUp.revision} : undefined,
         scanMode,
         sampleId: params.sampleId,
@@ -720,7 +731,13 @@ export function App() {
       if (scan.uncertainty && scan.status==="unresolved") {
         lastFrame.current=null;
         if (scanMode==="pack" && scan.uncertainty.reasonCode!=="wrong_subject" && scan.uncertainty.reasonCode!=="unclear_subject") setActiveScan(scan);
-        recover(scanMode,scan.uncertainty,params.automaticFrame);
+        const detected = scan.uncertainty.detectedSubject;
+        // Conflicting detections on the same image need a new photo, not a loop.
+        if (detected && params.switched) {
+          setIssue({title:labels.clearer,advice:words.alternative,offerUpload:true,speak:false});
+          return;
+        }
+        recover(scanMode,scan.uncertainty,params.automaticFrame,detected ? switchPhoto(params) : undefined);
         return;
       }
       if (scan.status==="identified" && !await confirmResult(generation)) return;
@@ -755,7 +772,7 @@ export function App() {
     }
   };
 
-  const submitPrescriptionDataUrl = async (dataUrl: string, automaticFrame?: Uint8Array) => {
+  const submitPrescriptionDataUrl = async (dataUrl: string, automaticFrame?: Uint8Array, source:SwitchPhoto["source"]="upload") => {
     if (!activeScan) return;
     const generation = scanGeneration.current;
     coach.observe();
@@ -775,7 +792,7 @@ export function App() {
 
       if (generation !== scanGeneration.current) return;
       if (updated.uncertainty?.reasonCode === "wrong_subject" || updated.uncertainty?.reasonCode === "unclear_subject") {
-        recover("prescription",updated.uncertainty,automaticFrame);
+        recover("prescription",updated.uncertainty,automaticFrame,switchPhoto({source,imageDataUrl:dataUrl}));
         return;
       }
       if (updated.status==="identified" && !await confirmResult(generation)) return;
@@ -849,7 +866,7 @@ export function App() {
   const handleCapture = async (best?: ReturnType<typeof cameraController.capture>, automaticFrame?: Uint8Array) => {
     if (!videoRef.current || frozen || picking || scanPending.current) return;
     if (videoRef.current.readyState<2 || !videoRef.current.videoWidth) {
-      setCaptureHint(guidance[locale].steady);
+      setCaptureHint(steadyHint);
       return;
     }
     const isDoc = cameraTarget === "prescription";
@@ -858,13 +875,13 @@ export function App() {
     const frame = best ?? cameraController.capture(videoRef.current, guideBoxRef.current, maxDim, isDoc);
     setPackReady(false);
     if (!frame) {
-      setCaptureHint(guidance[locale].steady);
+      setCaptureHint(steadyHint);
       return;
     }
     if (frame.isBlurry) {
       if (isDoc && automaticFrame) {
         // A moving preview is not another failed user attempt.
-        setCaptureHint(guidance[locale].steady);
+        setCaptureHint(steadyHint);
         return;
       }
       // Count distinct attempts, not every frame in a burst.
@@ -875,7 +892,7 @@ export function App() {
           {title:words.limit,advice:UI_TRANSLATIONS[locale].checkPharmacist,pharmacist:true,speak:true} :
           {title:labels.clearer,advice:words.alternative,offerUpload:true,speak:false});
       }
-      setCaptureHint(guidance[locale].steady);
+      setCaptureHint(steadyHint);
       return;
     }
     coach.observe();
@@ -883,7 +900,7 @@ export function App() {
     confirmCapture(false);
     setCaptureHint(null);
     if (cameraTarget === "prescription" && activeScan?.status === "needs_prescription") {
-      await submitPrescriptionDataUrl(frame.dataUrl, automaticFrame);
+      await submitPrescriptionDataUrl(frame.dataUrl, automaticFrame, "camera");
       return;
     }
     await startScan({
@@ -1177,11 +1194,19 @@ export function App() {
   }
 
   const feedback = issue && <SubjectFeedback sample={isSampleScan} issue={issue} locale={locale} target={cameraTarget}
-    photo={uploadStill ? previewImageUri ?? undefined : undefined}
+    photo={uploadStill ? issue.photo?.imageUri ?? previewImageUri ?? undefined : undefined}
     reviewName={issue.resetPack && activeScan?.uncertainty?.reasonCode==="missing_source" ? activeScan.uncertainty.labelName : undefined}
     autoSpeak={scanVoice && visible && !picking} close={restartToHome}
     upload={()=>void handleUpload(cameraTarget)}
     retry={target=>{
+      if (busy || picking || scanPending.current) return;
+      if (target!==cameraTarget && target===issue.switchTo && issue.photo) {
+        restartScan("camera");
+        setCameraTarget(target);
+        mediaPlayer.unlock();
+        void startScan({...issue.photo,scanMode:target,switched:true});
+        return;
+      }
       if (issue.resetPack || target!==cameraTarget) restartScan("camera");
       else {
         if (failures.current>=3) failures.current=0;

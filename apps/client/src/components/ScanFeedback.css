@@ -10,8 +10,18 @@
   display:flex;flex:1;padding:4px;border-radius:26px;background:#0a1715cc;
   backdrop-filter:blur(14px);max-width:340px;margin:auto;
 }
-.camera-mode-pill {flex:1;min-height:42px;padding:6px;color:white;border-radius:24px;font-size:15px;font-weight:650}
-.camera-mode-pill[aria-pressed=true] {background:#f6fcf5;color:#18553e}
+.camera-mode-switch {position:relative;isolation:isolate}
+.camera-mode-switch::before {
+  content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);
+  background:#f6fcf5;border-radius:24px;z-index:-1;
+}
+.camera-mode-switch:has(:last-child[aria-pressed=true])::before {transform:translateX(100%)}
+@media(prefers-reduced-motion:no-preference) {
+  .camera-mode-switch::before {transition:transform 240ms cubic-bezier(.2,.8,.2,1)}
+  .camera-mode-pill {transition:color 160ms ease}
+}
+.camera-mode-pill {flex:1;min-width:0;overflow-wrap:anywhere;min-height:42px;padding:6px;color:white;border-radius:24px;font-size:15px;font-weight:650}
+.camera-mode-pill[aria-pressed=true] {color:#18553e}
 .camera-history {
   display:flex;gap:10px;align-items:center;padding:7px 12px 7px 7px;
   border-radius:18px;background:#10241fdf;color:white;line-height:1.4;font-weight:600;font-size:15px;

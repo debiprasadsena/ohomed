@@ -1,3 +1,4 @@
+import { scanSwitch } from "./scanSwitch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Camera, FileText, Image, MapPin, Pill, Square, Volume2, X } from "lucide-react";
 import { UI_TRANSLATIONS, type LocaleCode, type ScanTarget } from "@ohomed/contracts";
@@ -30,7 +31,8 @@ export function SubjectFeedback({target, issue, locale, close, retry, upload, au
       lastReplay.current=replay;
       announced.current=issue;
       setSpeaking(true);
-      void mediaPlayer.play(signal=>apiClient.prompt(sample ? demoLabel[locale]+". "+issue.title : issue.title,locale,signal))
+      const message = issue.switchTo ? [issue.title,issue.advice].join(" ") : issue.title;
+      void mediaPlayer.play(signal=>apiClient.prompt(sample ? demoLabel[locale]+". "+message : message,locale,signal))
         .catch(()=>{}).finally(()=>{if(active)setSpeaking(false);});
     });
     return ()=>{active=false; setSpeaking(false); mediaPlayer.stop();};
@@ -38,7 +40,7 @@ export function SubjectFeedback({target, issue, locale, close, retry, upload, au
   const Icon = (issue.switchTo ?? target)==="pack" ? Pill : FileText;
   return <>
     {photo && !photo.startsWith("data:application/pdf") && <img className="scan-still" src={photo} alt=""/>}
-    <dialog className="scan-recovery" ref={sheet} lang={locale} aria-labelledby="scan-reason"
+    <dialog className="scan-recovery" ref={sheet} lang={locale} aria-labelledby="scan-reason" aria-describedby={issue.advice?"scan-advice":undefined}
       onCancel={e=>{e.preventDefault();close();}}>
       <div className="recovery-body">
         <div className="recovery-tools">
@@ -50,16 +52,16 @@ export function SubjectFeedback({target, issue, locale, close, retry, upload, au
         </div>
         {sample && <strong>{demoLabel[locale]}</strong>}
         <h1 id="scan-reason">{issue.title}</h1>
-        {issue.advice && <p>{issue.advice}</p>}
+        {issue.advice && <p id="scan-advice">{issue.advice}</p>}
         {reviewName && <ReviewNames name={reviewName} locale={locale}/>}
         {issue.switchTo && <button className="btn-primary" onClick={()=>retry(issue.switchTo!)}>
-          {t[issue.switchTo==="pack"?"storyStepMedicine":"storyStepPrescription"]}</button>}
+          {scanSwitch[locale][issue.switchTo].button}</button>}
         {issue.pharmacist && <a className="btn-primary" target="_blank" rel="noreferrer"
           href="https://www.google.com/maps/search/pharmacy+near+me"><MapPin size={20}/>{t.findPharmacist}</a>}
         <button className={issue.switchTo || issue.pharmacist || issue.offerUpload ? "scan-listen" : "btn-primary"}
           onClick={()=>retry(target)}><Camera size={20}/>{target==="pack"?t.rescanMedicine:t.rescanPrescription}</button>
-        <button className={issue.offerUpload?"btn-primary":"scan-listen"} onClick={upload}>
-          <Image size={20}/>{t.uploadPhoto}</button>
+        {!issue.switchTo && <button className={issue.offerUpload?"btn-primary":"scan-listen"} onClick={upload}>
+          <Image size={20}/>{t.uploadPhoto}</button>}
       </div>
     </dialog>
   </>;
