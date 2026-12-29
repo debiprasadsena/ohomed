@@ -1,15 +1,20 @@
-![OhoMed — Scan it. Hear it. Understand it.](apps/client/public/og-image.png)
+[![OhoMed — Scan it. Hear it. Understand it. Watch the demo](apps/client/public/og-image.png)](https://drive.google.com/file/d/1M3v6TB318X0D1xeLGtvcFYUzAtco5VOw/view?usp=drive_link)
 
 # OhoMed
 
-**[Open OhoMed](https://ohomed.debiprasadsena.com)** · **Demo video coming soon** · [Quick start](#quick-start)
-<!-- Replace “Demo video coming soon” with a “Watch the demo” link when the video is published. -->
+**[Open OhoMed](https://ohomed.debiprasadsena.com)** · **[▶ Watch the demo](#demo)** · [Quick start](#quick-start)
 
 OhoMed helps people read a medicine strip or prescription and ask questions in their own language. Scan with a phone, tap a topic or speak, and hear the answer aloud.
 
 **11 languages · 200 medicine products · Voice and touch · No sign-in**
 
 Built by [Debiprasad Sena](https://debiprasadsena.com) for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon).
+
+## Demo
+
+https://github.com/user-attachments/assets/171d9f8f-0a53-4e90-993c-13a69133db45
+
+[Watch the full-quality demo on Google Drive (1080p, 1:46)](https://drive.google.com/file/d/1M3v6TB318X0D1xeLGtvcFYUzAtco5VOw/view?usp=drive_link)
 
 ## Why OhoMed?
 
