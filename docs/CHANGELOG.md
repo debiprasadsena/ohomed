@@ -1,16 +1,41 @@
 # OhoMed change log
 
+[OhoMed](../README.md) · [Developer guide](DEVELOPER_GUIDE.md)
+
+## Hackathon timeline
+
+The [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon/faq) opened at midnight IST on **25 December 2026**. Debiprasad Sena created the [OhoMed repository](https://github.com/debiprasadsena/ohomed) at **3:24 PM IST that day**. The submission deadline is 12:00 AM IST on 30 December, immediately after the last full build day on 29 December.
+
+| Day | Milestone |
+| --- | --- |
+| 25 Dec | First commit, web app, Sarvam integration and voice-first scanning |
+| 26 Dec | Catalogue expanded to 135 brand records and improved matching for combination medicines |
+| 27 Dec | Catalogue reached 200 records and the scanner gained cross-mode recovery |
+| 28 Dec | Voice conversations, prescription summaries and follow-up questions |
+| 29 Dec | Direct sample access, mobile layout refinements, retry fixes and public documentation |
+
+## 29 December 2026 · Home screen, recovery and documentation
+
+- Moved **Try a sample** onto the home screen. Upload and sample buttons now stack at full width under the two scan cards. Shortened localized labels.
+- Updated sample audio setup and scan mode selection. Failed topic requests retry the selected topic. When an answer is visible but speech fails, **Listen** retries playback without starting a recording.
+- Clarified the public link preview and added a camera-free walkthrough with English and Hindi screenshots.
+- Added the [catalogue](MEDICINE_CATALOGUE.md) and [system architecture](SYSTEM_ARCHITECTURE.md). The catalogue table is generated from the existing records. This update adds no medicines.
+
+### Verification
+
+All 200 automated tests passed with simulated services. Workspace type checks and the web build passed. Mobile browser checks covered four fictional scans and topic and playback retries in Chromium and WebKit. The final button layout was checked in Chromium at 320, 390 and 696 px across 11 languages. Live recognition and voice performance on a physical phone remain unverified.
+
 ## 28 December 2026 · Voice conversations and prescription scanning
 
-Local changes, unreleased.
+Development snapshot.
 
 ### What changed
 
-- Added an English adult fever guide to medicine and prescription conversations. The microphone pauses while the user explores ingredients, and private answers still require explicit playback.
+- Added an English adult fever guide to medicine and prescription conversations. The microphone pauses while the user explores ingredients.
 
 - Added a short spoken prompt after a successful scan. Users can tap a topic, ask by voice or open the full result.
 - Added a centered waveform, microphone controls, playback interruption and a conversation sheet with replay for individual answers.
-- Added ingredient questions and follow-ups tied to the current scan. Prescription answers require an explicit playback action before they are spoken.
+- Added ingredient questions and follow-ups tied to the current scan. Tapped prescription topics wait for a playback action. Voice questions can trigger spoken replies.
 - Updated prescription capture to score detail in the writing area. The summary groups medicines, lab tests and instructions, removes duplicate lines and filters dates from test lines.
 - Blended the captured image into the header and added a temporary scan confirmation. Home and both voice screens now share the same language selector.
 
@@ -35,7 +60,7 @@ This release is included in commit `12d10b3` on `main`.
 
 - Updated the README to explain the 200-product count, service/API usage, catalogue terminology, source provenance and safety scope.
 - Added a developer guide covering environment setup, API routes, deployment, troubleshooting and contribution workflow.
-- Recorded manufacturer product lists, CDSCO/NLEM, Jan Aushadhi and pharmacy references through per-record `sourceRevision` links.
+- Documented manufacturer lists, CDSCO/NLEM, Jan Aushadhi and pharmacy references. Brand records carry either a URL or an internal revision identifier.
 
 **Verification**
 
@@ -95,3 +120,15 @@ The label comparison measures how often the decision rules can finish in one ste
 4. Count an immediate match only when the status is `identified` and the product ID equals the input record ID. The reduction in cases needing another step is `(135 − 17) / 135 × 100`.
 
 All 60 current tests passed with `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test`. The baseline count comes from the two test files at the pushed commit. English and Odia mobile browser checks used simulated scans and audio. A useful next comparison would use the same real strip photos, including glare and small print, and measure time from capture to first audible speech on the same device and network.
+
+## 25 December 2026 · Hackathon kickoff and first prototype
+
+Five commits on opening day took OhoMed from a new repository to a working scan and voice prototype. All times are IST.
+
+| Time | Work recorded in Git |
+| --- | --- |
+| 3:24 PM | [Initial commit](https://github.com/debiprasadsena/ohomed/commit/0d0520720d8cd18ab6cb9ac90ab92e90ca6385ab) set up the Expo web client, Node API, shared contracts and domain rules. |
+| 7:05 PM | [Vite web app](https://github.com/debiprasadsena/ohomed/commit/52d8a379b10a74414dc94c30b034515af669ec75) added Sarvam vision and speech integrations, Indian language support and Vercel configuration. |
+| 7:15 PM | [Deployment fix](https://github.com/debiprasadsena/ohomed/commit/028460c5f1434f055da8fa74da155c3b0553c6a5) bundled the API for Vercel and adjusted automatic camera capture. |
+| 9:24 PM | [Voice-first interface](https://github.com/debiprasadsena/ohomed/commit/63bbb72b7d84e28861b42fcf7e77b0f5ffc6bdaf) introduced localized screens and full-screen medicine scanning. |
+| 10:02 PM | [Recognition improvements](https://github.com/debiprasadsena/ohomed/commit/4bb237a8f55c31474344f025b56f1969bba745d2) addressed partial text, catalogue matching, handwritten prescriptions and voice activity detection. |

@@ -16,6 +16,9 @@ scratch/
 /VOICE_AGENT_PLAN.md
 docs/*
 !docs/DEVELOPER_GUIDE.md
+!docs/CHANGELOG.md
+!docs/SYSTEM_ARCHITECTURE.md
+!docs/MEDICINE_CATALOGUE.md
 !docs/assets/
 docs/assets/*
 !docs/assets/cover.png

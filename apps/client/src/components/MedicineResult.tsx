@@ -154,7 +154,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
   const sheet = useRef<HTMLDialogElement>(null);
   const drag = useRef(0);
   const [replaying,setReplaying] = useState<number>();
-  const [request,setRequest] = useState("");
+  const [request,setRequest] = useState<Parameters<typeof audio.choose>>();
   const [showConfirmation,setShowConfirmation] = useState(true);
   const [spokenFraction,setSpokenFraction] = useState(0);
   useEffect(()=>{
@@ -162,7 +162,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
     const timer = window.setTimeout(()=>setShowConfirmation(false),3000);
     return ()=>window.clearTimeout(timer);
   },[scan.scanId,scan.revision]);
-  useLayoutEffect(()=>{ sheet.current?.close(); setRequest(""); },[locale,scan.scanId,scan.revision]);
+  useLayoutEffect(()=>{ sheet.current?.close(); setRequest(undefined); },[locale,scan.scanId,scan.revision]);
   const {index, asking, answer, player, mic, conversationActive, muted} = audio;
   const [all, setAll] = useState(false);
   const body = useRef<HTMLDivElement>(null);
@@ -231,7 +231,7 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
     return () => window.clearInterval(timer);
   }, [speaking, finished, answer?.turnId]);
 
-  const ask = () => { setRequest(""); void audio.ask(); };
+  const ask = () => { setRequest(undefined); void audio.ask(); };
   const source = learn?.sourceReference && <small>{t.source} · {/^https:\/\//.test(learn.revision) ?
               <a href={learn.revision} target="_blank" rel="noreferrer">{learn.sourceReference}</a> : learn.sourceReference}</small>;
 
@@ -266,11 +266,14 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
     const privacy = guide ? "Play only in private." : privateNotice[locale];
     const failed = mic==="blocked" || mic==="failed" || player==="failed";
     const idle = !waiting && !recording && !busy && !muted;
+    const retryTopic = idle && player==="failed" && !answer && request;
+    const retryAudio = idle && player==="failed" && answer;
     const phase = muted ? "muted" : privateReply && !failed ? "private" : state;
     const caption = !asking ? ready : failed ? offLabel : privateReply && locale==="en" ? "Private answer"
       : (finished || guide && !busy) && locale==="en" ? "Your turn" : status;
     const latest = !asking ? prompt : mic==="blocked" ? locale==="en" ? "Allow microphone access to ask by voice." : guidance[locale].unavailable : mic==="failed" ? l.retry : muted ? l.resume :
-      waiting && request ? request : answer?.text || (failed ? l.retry : recording ? askLabel : thinking ? thinkingLabel : askLabel);
+      retryTopic ? (locale==="en" ? "Couldn’t load the answer. Try again." : t.cannotConfirm) :
+      waiting && request ? request[1] : answer?.text || (failed ? l.retry : recording ? askLabel : thinking ? thinkingLabel : askLabel);
     const choices = rx ? (["medicine","test","care","unclear"] as const) :
       (["uses","side_effects","ingredients","precautions"] as const);
     function openSheet() {
@@ -280,12 +283,15 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
       if(log) log.scrollTop=log.scrollHeight;
     }
     function action() {
-      if (muted) audio.toggleMute();
+      if (retryTopic) void audio.choose(...retryTopic);
+      else if (retryAudio) void audio.replay(retryAudio);
+      else if (muted) audio.toggleMute();
       else if (recording) void audio.send();
       else if (thinking) audio.suspend();
       else ask();
     }
-    const label = muted ? l.resume : recording ? t.stopAndSendVoice : thinking ? cancelLabel :
+    const label = retryAudio ? t.listen : retryTopic ? locale==="en" ? "Try again" : l.again :
+      muted ? l.resume : recording ? t.stopAndSendVoice : thinking ? cancelLabel :
       speaking ? interruptLabel : !asking ? speak : locale==="en" ? failed ? "Try again" : "Ask another question" : l.again;
     return <div className="sage-mesh mr voice" lang={locale}>
       <main data-phase={phase} className="voice-chat">
@@ -331,16 +337,16 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
             const title=key==="unclear" ? locale==="en"?"Unclear lines":t.cannotConfirm! :
               key==="medicine"||key==="test"||key==="care" ? key==="care" && locale==="en" ? "Instructions" :
               prescriptionHeading(locale,key) : key==="uses"&&locale==="en"?"Uses":l[key];
-            return <button key={key} onClick={()=>{setRequest(title);void audio.choose(key,title);}}>{title}</button>;
+            return <button key={key} onClick={()=>{setRequest([key,title]);void audio.choose(key,title);}}>{title}</button>;
           })}</div>}
         </div>
         <footer>
           {!asking ? <button onClick={audio.openFull}>{view}</button> : <>
-            {player==="failed" && <p role="alert">{guidance[locale].unavailable}</p>}
+            {retryAudio && <p role="alert">{guidance[locale].unavailable}</p>}
             {rx && idle && answer && <small className="voice-privacy">{privacy}</small>}
           </>}
           <div className={"mr-actions"+(!asking ? " voice-home-actions" : "")}>
-            {privateReply
+            {privateReply || retryAudio
               ? <button className="voice-end" aria-label={t.closeBtn} onClick={audio.endConversation}><X/></button>
               : idle && answer
                 ? <button className="mr-replay" aria-label={rx?t.listen:l.replay}
@@ -348,9 +354,9 @@ export function MedicineResult({scan, sample=false, announce=true, photo, locale
                 : asking
                   ? <button className="voice-end" aria-label={end} onClick={audio.endConversation}><X/></button>
                   : <span className="voice-action-placeholder" aria-hidden="true"/>}
-            <button className="mr-ask" onClick={privateReply ? ()=>void audio.replay(answer,true) : action}>
-              {privateReply?<Volume2/>:recording?<Square/>:thinking?<X/>:<Mic/>}
-              {privateReply ? locale==="en"?"Read aloud":t.listen : label}
+            <button className="mr-ask" onClick={privateReply && !retryAudio ? ()=>void audio.replay(answer,true) : action}>
+              {privateReply || retryAudio?<Volume2/>:retryTopic?<RotateCcw/>:recording?<Square/>:thinking?<X/>:<Mic/>}
+              {privateReply && !retryAudio ? locale==="en"?"Read aloud":t.listen : label}
             </button>
             {recording || conversationActive && !muted && !waiting && !privateReply
               ? <button className="voice-mute" aria-label={mute} onClick={audio.toggleMute}><MicOff/></button>

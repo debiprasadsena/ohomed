@@ -15,6 +15,8 @@
     "build:api": "npm run build --workspace=@ohomed/api",
     "build:api:vercel": "esbuild apps/api/src/vercel-entry.ts --bundle --platform=node --format=esm --target=node22 --outfile=api/index.mjs",
     "catalog:import": "node --import tsx scripts/import-medicines.ts",
+    "postcatalog:import": "npm run catalog:docs",
+    "catalog:docs": "node --import tsx scripts/catalogue-docs.ts",
     "catalog:review": "node --import tsx scripts/review-medicines.ts",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -22,10 +22,12 @@
 .oh-home .home-mini-card {border-radius:25px;font-size:clamp(16px,4.6vw,21px);line-height:1.4;gap:8px;min-height:clamp(136px,21dvh,190px);padding:16px 6px;overflow-wrap:anywhere}
 .oh-home .home-mini-card svg {height:clamp(70px,11dvh,100px);max-width:90%}
 .oh-home .home-mini-card--prescription {background:#f9eacf;border-color:#eed9b4;color:#764815}
+.home-secondary {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:12px}
 .oh-actions .btn-amber-link {
-  width:100%;gap:10px;padding:10px 14px;margin-top:12px;min-height:54px;
+  width:100%;gap:8px;padding:10px 8px;min-height:54px;text-wrap:balance;overflow-wrap:anywhere;
   background:#e4efe7;border-radius:18px;color:#1e6046;font-size:16px;line-height:1.4;
 }
+.oh-actions .oh-sample {background:transparent;border:1px solid #afcaba}
 .oh-actions .btn-amber-link:active {background:#d6e7db}
 .oh-actions .btn-amber-link svg {flex:none}
 .oh-home .footer-note {
@@ -39,3 +41,13 @@
 .oh-home dialog h2 {font-size:20px}
 .oh-home dialog>div>button {display:flex;align-items:center;gap:12px;width:100%;padding:16px 2px;text-align:left;font-size:17px;font-weight:600;background:none;color:var(--primary);border-top:1px solid #dde8de}
 @media(max-height:640px){.oh-welcome {padding:16px 0}.oh-signal {margin-top:15px}.oh-home .footer-note {margin-top:10px}}
+@media(max-width:379px), (max-height:640px) {
+  .home-secondary {gap:6px;margin-top:8px}
+  .oh-actions .btn-amber-link {min-height:46px;padding:6px 8px}
+}
+@media(max-height:600px) {
+  .oh-welcome {padding:10px 0}
+  .oh-signal {height:38px;margin-top:8px}
+  .oh-home .home-mini-card {min-height:112px;padding:8px 6px;gap:4px}
+  .oh-home .home-mini-card svg {height:58px}
+}

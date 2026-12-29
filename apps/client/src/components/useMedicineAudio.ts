@@ -176,6 +176,7 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
 
   async function choose(choice:NonNullable<VoiceAnswerRequest["choice"]>,label:string) {
     cancel();
+    setAnswer(undefined);
     setAsking(true);
     setMic("sending");
     const id = epoch.current;
@@ -206,7 +207,8 @@ export function useMedicineAudio({scanId, revision, documentText}: ScanStateResp
     } catch {
       if (id === epoch.current) {
         suspend();
-        setPlayer("failed");
+        setAnswer(undefined);
+        setMic("failed");
       }
     }
   }

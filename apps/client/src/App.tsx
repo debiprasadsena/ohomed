@@ -674,6 +674,7 @@ export function App() {
     setVoiceTranscript(null);
     coach.observe();
     stopAllAudio();
+    if (params.source === "sample") mediaPlayer.unlock();
     setIssue(undefined);
     setUploadStill(params.source==="upload");
     setBusy(true);
@@ -1757,8 +1758,11 @@ export function App() {
 
   return <div className="sage-mesh oh-surface">
     <Home locale={locale} changeLanguage={setLocale} labels={ui} greeting={t(getTimeGreetingKey())}
-      samples={sampleOptions} sample={sampleId => void startScan({source:"sample", sampleId,
-        scanMode:sampleId==="sample_handwritten_rx" ? "prescription" : "pack"})}
+      samples={sampleOptions} sample={sampleId => {
+        const scanMode = sampleId === "sample_handwritten_rx" ? "prescription" : "pack";
+        setCameraTarget(scanMode);
+        void startScan({source:"sample", sampleId, scanMode});
+      }}
       open={target => {
         mediaPlayer.unlock();
         setError(null);

@@ -1,6 +1,6 @@
 # OhoMed developer guide
 
-This guide is for someone who is new to the repository and wants to run, test, extend or deploy OhoMed.
+[OhoMed](../README.md) · [Architecture](SYSTEM_ARCHITECTURE.md) · [Medicine catalogue](MEDICINE_CATALOGUE.md) · [Changelog](CHANGELOG.md)
 
 ## 1. Prerequisites
 
@@ -26,7 +26,7 @@ OHOMED_GTIN_MAP={}                           # optional reviewed barcode mapping
 SCAN_METRICS=0                               # optional process-local counters
 ```
 
-Without `SARVAM_API_KEY`, the offline demo samples, local catalogue and unit tests still work, but real OCR and live voice features are unavailable.
+Without `SARVAM_API_KEY`, the fictional sample scenarios, local catalogue and unit tests still work, but real OCR and live voice features are unavailable.
 
 ## 3. Run locally
 
@@ -46,7 +46,7 @@ The API is implemented in `apps/api/src/server.ts` and is also bundled for Verce
 | Method | Route | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Health and Sarvam configuration status |
-| GET | `/api/samples` | Offline fictional demo samples |
+| GET | `/api/samples` | Fictional demo samples |
 | GET | `/api/i18n/:locale` | Localized UI strings |
 | POST | `/api/scans` | Create a pack or prescription scan session |
 | GET | `/api/scans/:scanId` | Read the current scan decision/result |
@@ -58,32 +58,30 @@ The API is implemented in `apps/api/src/server.ts` and is also bundled for Verce
 | POST | `/api/items/:itemId/reviews` | Prototype review decision endpoint |
 | DELETE | `/api/sessions/:scanId` | Revoke a scan session |
 
-Requests that create or change a session require the consent and revision fields defined in `packages/contracts`. Session tokens are sensitive and expire.
+Requests that create or change a session require the consent and revision fields defined in `packages/contracts`. Treat signed session tokens as sensitive. Additional pack views have a five-minute window.
 
 ## 5. External services
 
-- **Sarvam AI:** Document AI OCR, Saaras speech-to-text, chat models, Prism topic selection, Bulbul v4 Flash text-to-speech and translation.
-- **openFDA:** Optional catalogue-label enrichment only, enabled by `npm run catalog:import -- --fetch-fda`.
-- **Browser APIs:** Camera, microphone, audio, file upload and optional `BarcodeDetector`.
-- **PDF.js:** Local PDF rendering in the prescription scanner.
-- **Google Maps:** A link for finding a nearby pharmacy; OhoMed does not call the Maps API.
-- **Vercel:** Supported deployment target for the bundled API and web client.
+- **[Sarvam AI](https://www.sarvam.ai/)** — the main AI service. OhoMed uses Sarvam Document AI for prescription/PDF OCR, Saaras speech-to-text for mixed-language voice questions, Sarvam chat models for bounded extraction and answer generation, Prism for topic safety classification, Bulbul v4 Flash for localized speech, and Sarvam Translate for language translation. These requests use the server-side `SARVAM_API_KEY`.
+- **[openFDA Drug Label API](https://open.fda.gov/apis/drug/label/)** — optional catalogue-enrichment verification when running `npm run catalog:import -- --fetch-fda`; it is not required at runtime and does not identify a medicine from a photo.
+- **Browser platform APIs** — camera and microphone capture, audio playback, file/PDF upload, and optional `BarcodeDetector` support. These run on the user’s device; no separate camera or barcode vendor is used.
+- **[PDF.js](https://mozilla.github.io/pdf.js/)** — local PDF rendering and page extraction in the prescription/PDF scanner.
+- **[Google Fonts](https://fonts.google.com/)** — Plus Jakarta Sans typography loaded by the web client.
+- **[Google Maps](https://maps.google.com/)** — the “find a nearby pharmacy” link opens a Maps search; OhoMed does not call the Maps API or store location data.
+- **[Vercel](https://vercel.com/)** — supported deployment target for the bundled API; local development and tests do not depend on Vercel.
 
-See the README’s [Services and APIs used](../README.md#services-and-apis-used) and [Data sources and provenance](../README.md#data-sources-and-provenance) sections for links and boundaries.
+Medicine data is reviewed from official manufacturer lists, CDSCO/NLEM and Jan Aushadhi references, and pharmacy listings for exact strengths. Those are catalogue sources, not runtime services.
 
 ## 6. Catalogue workflow
 
-1. Add only reviewed records to `scripts/data/indian-common-medicines.json`.
-2. Include the exact brand, ingredient strengths, formulation, manufacturer, OCR aliases and `sourceRevision`.
-3. Run `npm run catalog:import` to regenerate `packages/domain/src/brands.ts` and `packages/domain/src/monographs.ts`.
-4. Add recognition coverage in the domain tests.
-5. Run type checking, the full test suite and production builds.
+Read the [medicine catalogue](MEDICINE_CATALOGUE.md) for the full product list, [source references](MEDICINE_CATALOGUE.md#data-sources-and-provenance) and [expansion procedure](MEDICINE_CATALOGUE.md#adding-a-product). The importer merges the seed data into the existing catalogue. Removing a seed entry alone does not remove the runtime record.
 
-The catalogue currently contains 200 brand-strength-form records. A monograph is the shared ingredient/strength/form safety record; an OCR alias is an alternate spelling or label format. Do not add a brand-only shortcut or infer a product from a lookalike name.
+Run `npm run catalog:docs` to refresh the table without importing products. A normal `npm run catalog:import` also refreshes it through the npm post-import hook. Inspect the diff before committing.
 
 ## 7. Validate changes
 
 ```bash
+npm run catalog:docs -- --check
 npm run typecheck
 OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test
 npm run build:api:vercel
@@ -92,6 +90,14 @@ git diff --check
 ```
 
 The tests use simulated Sarvam responses and do not measure real-world OCR accuracy on packaging.
+
+### Browser walkthrough
+
+1. Start with English and select **Try a sample**. Open **Clear strip**, tap **Ingredients**, then change languages. Confirm the sample marker stays visible and the translated buttons fit.
+2. Try **Look-alike conflict** and **Retired label**. Both should withhold identification. Close the message and verify that the home screen is usable again.
+3. Choose **Handwritten prescription** and tap **Medicines**. Check that the answer waits for a playback request. Asking by voice can start spoken playback, so test with headphones.
+4. With the live key configured, test camera permission denial, photo upload, a second view of the same pack, a spoken follow-up and interrupted playback. Use non-personal test material. Record browser, device and language separately from automated results.
+5. Simulate an unavailable playback endpoint after a successful topic response. Confirm the answer stays visible and **Listen** retries playback without requesting microphone access.
 
 ## 8. Deploy to Vercel
 
@@ -115,7 +121,11 @@ Check that `SARVAM_API_KEY` is present on the API process, not only in the brows
 
 ### Camera or microphone permission fails
 
-Use `http://localhost:5173` during local development or HTTPS on a deployed site. Check browser permissions and try the upload fallback.
+Use `http://localhost:5173` during local development or HTTPS on a deployed site. Check browser permissions. For camera issues, use **Upload photo or PDF**. For microphone issues, tap a topic instead.
+
+### An answer or its audio fails
+
+If a topic request fails, **Try again** repeats the topic. If the text is visible but speech failed, tap **Listen** to retry playback. Check the API key and audio output. Voice turns are held in process memory, so replay can fail after a server restart. Start a new sample or scan if the previous turn is unavailable.
 
 ### A medicine is not identified
 
@@ -129,7 +139,37 @@ Use the documented in-memory command:
 OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test
 ```
 
-## 10. Contribution checklist
+## 10. Scanner and voice reference
+
+- `node --import tsx scripts/build-prompts.ts` generates missing camera clips with Sarvam credits. The 66 bundled files cover six prompts per language. Replace the corresponding clips when changing prompt text or speaker.
+- On browsers with BarcodeDetector, optional `OHOMED_GTIN_MAP` accepts a JSON object mapping reviewed GTINs to current catalogue IDs. The default is empty. A conflict blocks identification. The camera discards other QR fields and never visits scanned URLs.
+- `SCAN_METRICS=1` logs process-local outcome counts without labels or photos. Session tokens contain signed scan data and should be treated as sensitive.
+
+### Voice questions and documents
+
+After a successful scan, OhoMed asks what you want to know. Tap a topic, choose **Ask by voice**, or open **View full result**. The microphone records one question at a time. Pause to submit or tap **Send**. The message icon opens the conversation history, where you can replay a specific answer.
+
+**Adult fever information (English).** After a pack or prescription scan, ask “What medicines are commonly used for fever in adults?” Tap **Explore medicines** to open the ingredient list, then select an ingredient for uses and precautions. Spoken questions can trigger spoken replies. This feature uses a limited set of general phrases and two fixed summaries tied to catalogue revisions in `packages/domain/src/feverGuide.ts`. It does not assess personal suitability, check combinations with a scan, or provide doses. The summaries need clinical review before release.
+
+**Medicine packs.** Ask about uses, side effects, ingredients or precautions. Saaras v4 transcribes mixed-language questions with catalogue keyterms. Prism selects a supported topic, and the API uses the matched record to answer. You can interrupt playback to ask a follow-up. Unclear speech prompts clarification, and personal dosing questions route to professional advice. Voice questions cannot change the pack match.
+
+**Prescriptions.** The summary groups selected lines under medicines, lab tests and instructions. It can omit unclear text and dates from test lines. Check the original document for the complete wording and timing. Tapped prescription topics stay silent until you request playback. Asking by voice can start a spoken reply. Use headphones or listen in private.
+
+Run `OHOMED_TEST_TRANSPORT=memory SARVAM_API_KEY= npm test` to exercise API handlers without a localhost listener. Run `node --import tsx scripts/benchmark-speech.ts` only for live benchmarking. It uses Sarvam credits for a public example in all 11 languages. The gap measures first server-side audio availability after localized screen data is ready, excluding capture, recognition, browser buffering and speaker output.
+
+## 11. Repository structure
+
+```text
+├── apps/
+│   ├── client/          # Vite + React + TypeScript PWA (PDF.js, auto-crop, voice)
+│   ├── api/             # Node.js + TypeScript + Zod API (Vercel-ready bundle in api/index.mjs)
+│   └── worker/          # Async background job worker scaffold
+└── packages/
+    ├── contracts/       # Shared Zod schemas, language capability flags & 11-language UI strings
+    └── domain/          # Pure safety/decision rules & Indian medicine catalogue
+```
+
+## 12. Contribution checklist
 
 Before opening a pull request:
 

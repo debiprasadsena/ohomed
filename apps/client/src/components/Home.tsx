@@ -8,8 +8,8 @@ export const conversationLabels: Record<LocaleCode,[string,string,string,string]
   en:["What would you like me to read?","Upload photo or PDF","Getting your answer…","Starting microphone…"],
   hi:["मैं आपके लिए क्या पढ़ूँ?","फ़ोटो या PDF अपलोड करें","जवाब तैयार कर रहा हूँ…","माइक चालू हो रहा है…"],
   or:["ମୁଁ ଆପଣଙ୍କ ପାଇଁ କ’ଣ ପଢ଼ିବି?","ଫଟୋ କିମ୍ବା PDF ଅପଲୋଡ୍ କରନ୍ତୁ","ଉତ୍ତର ପ୍ରସ୍ତୁତ ହେଉଛି…","ମାଇକ୍ ଚାଲୁ ହେଉଛି…"],
-  ml:["ഞാൻ എന്താണ് വായിക്കേണ്ടത്?","ഫോട്ടോ അല്ലെങ്കിൽ PDF അപ്‌ലോഡ് ചെയ്യുക","മറുപടി തയ്യാറാക്കുന്നു…","മൈക്ക് ഓണാക്കുന്നു…"],
-  kn:["ನಾನು ಏನು ಓದಲಿ?","ಫೋಟೋ ಅಥವಾ PDF ಅಪ್‌ಲೋಡ್ ಮಾಡಿ","ಉತ್ತರ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…","ಮೈಕ್ ಆನ್ ಆಗುತ್ತಿದೆ…"],
+  ml:["ഞാൻ എന്താണ് വായിക്കേണ്ടത്?","ഫോട്ടോ/PDF അപ്‌ലോഡ്","മറുപടി തയ്യാറാക്കുന്നു…","മൈക്ക് ഓണാക്കുന്നു…"],
+  kn:["ನಾನು ಏನು ಓದಲಿ?","ಫೋಟೋ/PDF ಅಪ್‌ಲೋಡ್","ಉತ್ತರ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…","ಮೈಕ್ ಆನ್ ಆಗುತ್ತಿದೆ…"],
   te:["నేను ఏమి చదవాలి?","ఫోటో లేదా PDF అప్‌లోడ్ చేయండి","సమాధానం సిద్ధమవుతోంది…","మైక్ ఆన్ అవుతోంది…"],
   ta:["நான் என்ன படிக்கட்டும்?","படம் அல்லது PDF பதிவேற்றவும்","பதில் தயாராகிறது…","மைக் இயக்கப்படுகிறது…"],
   mr:["मी तुमच्यासाठी काय वाचू?","फोटो किंवा PDF अपलोड करा","उत्तर तयार करत आहे…","माइक सुरू होत आहे…"],
@@ -77,9 +77,14 @@ export function Home({locale,changeLanguage,labels:t,greeting,samples,sample,ope
           disabled={disabled} onClick={()=>open(mode)}>
           <ScanArt pack={mode==="pack"}/><span>{name(mode)}</span>
         </button>)}</div>
-      <button className="btn-amber-link" disabled={disabled} onClick={()=>picker.current?.showModal()} aria-haspopup="dialog">
-        <ImageUp size={21}/>{uploadLabel}
-      </button>
+      <div className="home-secondary">
+        <button className="btn-amber-link" disabled={disabled} onClick={()=>picker.current?.showModal()} aria-haspopup="dialog">
+          <ImageUp size={20} aria-hidden="true"/>{uploadLabel}
+        </button>
+        <button className="btn-amber-link oh-sample" disabled={disabled} onClick={()=>menu.current?.showModal()} aria-haspopup="dialog">
+          <CirclePlay size={20} aria-hidden="true"/>{t.trySample}
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </div>
     <p className="footer-note">{t.confirmDoseFooter}</p>
@@ -88,14 +93,8 @@ export function Home({locale,changeLanguage,labels:t,greeting,samples,sample,ope
       <div>
         <header><h2 id={"home-dialog-"+i}>{i ? uploadLabel : t.trySample}</h2>
           <button onClick={()=>ref.current?.close()} aria-label={t.closeBtn}><X/></button></header>
-        {i ? <>
-          {modes.map(mode=><button key={mode} onClick={()=>{ref.current?.close();upload(mode);}}>
-            {mode === "pack" ? <Pill/> : <FileText/>}{name(mode)}</button>)}
-          <button className="oh-sample" aria-haspopup="dialog" onClick={()=>{
-            picker.current?.close();
-            menu.current?.showModal();
-          }}><CirclePlay/>{t.trySample}</button>
-        </> :
+        {i ? modes.map(mode=><button key={mode} onClick={()=>{ref.current?.close();upload(mode);}}>
+            {mode === "pack" ? <Pill/> : <FileText/>}{name(mode)}</button>) :
           samples.map(item=><button key={item.id} onClick={()=>{ref.current?.close();sample(item.id);}}>{item.title}</button>)}
       </div>
     </dialog>)}
